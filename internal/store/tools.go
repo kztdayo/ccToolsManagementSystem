@@ -1,0 +1,242 @@
+package store
+
+import (
+	"database/sql"
+	"errors"
+	"slices"
+	"strings"
+
+	"cctools/internal/jan"
+)
+
+// Item states.
+const (
+	StatusStock  = "stock"
+	StatusLoaned = "loaned"
+	StatusLost   = "lost"
+	StatusRepair = "repair"
+)
+
+const maxPerAdd = 200
+
+// Item is one physical tool.
+type Item struct {
+	JAN         string `json:"jan"`
+	ToolID      int64  `json:"toolId"`
+	Name        string `json:"name"`
+	Location    string `json:"location"`
+	HasCode     bool   `json:"hasCode"`
+	Status      string `json:"status"`
+	OverdueDays int    `json:"overdueDays"`
+	OpenLoan    bool   `json:"openLoan"` // someone still has it
+	Photo       string `json:"photo"`    // address of the picture, set by the app
+}
+
+// Tool is a kind of tool with its unit counts.
+type Tool struct {
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	Location  string `json:"location"`
+	Photo     string `json:"photo"`
+	HasCode   bool   `json:"hasCode"`
+	Total     int    `json:"total"`
+	Available int    `json:"available"`
+}
+
+// CodelessTool is a tool that carries no label, with its open loans.
+type CodelessTool struct {
+	Tool  Tool   `json:"tool"`
+	Loans []Loan `json:"loans"`
+}
+
+// PublicTool is the only information shown on the web page.
+type PublicTool struct {
+	Name      string `json:"name"`
+	Available int    `json:"available"`
+	Total     int    `json:"total"`
+}
+
+// AddTool registers count units. Units of an existing name continue its numbering.
+func (s *Store) AddTool(name string, count int, hasCode bool) ([]string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, errors.New("工具名を入力してください")
+	}
+	if count < 1 || count > maxPerAdd {
+		return nil, errors.New("個数は1〜200で入力してください")
+	}
+	var codes []string
+	err := s.inTx(func(tx *sql.Tx) error {
+		var id int64
+		var had bool
+		err := tx.QueryRow(`SELECT id, has_code FROM tools WHERE name = ?`, name).Scan(&id, &had)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			res, err := tx.Exec(`INSERT INTO tools (name, has_code) VALUES (?, ?)`, name, hasCode)
+			if err != nil {
+				return err
+			}
+			if id, err = res.LastInsertId(); err != nil {
+				return err
+			}
+		case err != nil:
+			return err
+		case had != hasCode:
+			return errors.New("同じ名前の工具が、コードの有無が違う形で登録されています。別の名前にしてください")
+		}
+
+		var last int
+		if err := tx.QueryRow(`SELECT COALESCE(MAX(unit_no), 0) FROM items WHERE tool_id = ?`, id).Scan(&last); err != nil {
+			return err
+		}
+		for unit := last + 1; unit <= last+count; unit++ {
+			code, err := jan.Build(int(id), unit)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`INSERT INTO items (jan, tool_id, unit_no, status) VALUES (?, ?, ?, ?)`,
+				code, id, unit, StatusStock); err != nil {
+				return err
+			}
+			codes = append(codes, code)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return codes, nil
+}
+
+// SetToolLocation records where a tool is kept.
+func (s *Store) SetToolLocation(toolID int64, location string) error {
+	_, err := s.db.Exec(`UPDATE tools SET location = ? WHERE id = ?`, strings.TrimSpace(location), toolID)
+	return err
+}
+
+// Tools lists every tool kind.
+func (s *Store) Tools() ([]Tool, error) {
+	return queryAll(s, func(r *sql.Rows) (t Tool, err error) {
+		err = r.Scan(&t.ID, &t.Name, &t.Location, &t.HasCode, &t.Total, &t.Available)
+		return
+	}, `SELECT t.id, t.name, t.location, t.has_code,
+			COUNT(i.jan), COALESCE(SUM(i.status = 'stock'), 0)
+		FROM tools t LEFT JOIN items i ON i.tool_id = t.id
+		GROUP BY t.id ORDER BY t.name`)
+}
+
+func (s *Store) items(where string, args ...any) ([]Item, error) {
+	isOff, err := s.offDays()
+	if err != nil {
+		return nil, err
+	}
+	now := s.Now()
+	return queryAll(s, func(r *sql.Rows) (Item, error) {
+		var it Item
+		var borrowed sql.NullString
+		if err := r.Scan(&it.JAN, &it.ToolID, &it.Name, &it.Location, &it.HasCode, &it.Status, &borrowed); err != nil {
+			return it, err
+		}
+		it.OpenLoan = borrowed.Valid
+		if it.Status == StatusLoaned && borrowed.Valid {
+			t, err := parseStamp(borrowed.String)
+			if err != nil {
+				return it, err
+			}
+			it.OverdueDays = overdueDays(t, now, isOff)
+		}
+		return it, nil
+	}, `SELECT i.jan, i.tool_id, t.name, t.location, t.has_code, i.status, l.borrowed_at
+		FROM items i
+		JOIN tools t ON t.id = i.tool_id
+		LEFT JOIN loans l ON l.jan = i.jan AND l.returned_at IS NULL
+		`+where+` ORDER BY i.jan`, args...)
+}
+
+// Items lists every unit.
+func (s *Store) Items() ([]Item, error) { return s.items("") }
+
+// Item looks one unit up by its code.
+func (s *Store) Item(code string) (Item, bool, error) {
+	list, err := s.items(`WHERE i.jan = ?`, code)
+	if err != nil || len(list) == 0 {
+		return Item{}, false, err
+	}
+	return list[0], true, nil
+}
+
+// PickStock chooses an available unit of a tool that is not in exclude.
+func (s *Store) PickStock(toolID int64, exclude []string) (Item, error) {
+	list, err := s.items(`WHERE i.tool_id = ? AND i.status = 'stock'`, toolID)
+	if err != nil {
+		return Item{}, err
+	}
+	for _, it := range list {
+		if !slices.Contains(exclude, it.JAN) {
+			return it, nil
+		}
+	}
+	return Item{}, errors.New("貸し出せる在庫がありません")
+}
+
+// SetItemStatus marks a unit as lost, under repair, or back in stock.
+func (s *Store) SetItemStatus(code, status string) error {
+	if !slices.Contains([]string{StatusStock, StatusLost, StatusRepair}, status) {
+		return errors.New("その状態には変更できません")
+	}
+	return s.inTx(func(tx *sql.Tx) error {
+		var open int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM loans WHERE jan = ? AND returned_at IS NULL`, code).Scan(&open); err != nil {
+			return err
+		}
+		// A lost item keeps its loan open so that it stays on the daily check.
+		if open > 0 && status != StatusLost {
+			return errors.New("貸出中です。先に返却してください")
+		}
+		res, err := tx.Exec(`UPDATE items SET status = ? WHERE jan = ?`, status, code)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return errors.New("登録されていない工具コードです")
+		}
+		return nil
+	})
+}
+
+// CodelessTools lists the tools without a label and who has them.
+func (s *Store) CodelessTools() ([]CodelessTool, error) {
+	tools, err := s.Tools()
+	if err != nil {
+		return nil, err
+	}
+	loans, err := s.OpenLoans()
+	if err != nil {
+		return nil, err
+	}
+	out := []CodelessTool{}
+	for _, t := range tools {
+		if t.HasCode {
+			continue
+		}
+		c := CodelessTool{Tool: t, Loans: []Loan{}}
+		for _, l := range loans {
+			if l.ToolID == t.ID {
+				c.Loans = append(c.Loans, l)
+			}
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+// PublicStatus returns the counts shown on the web page. It holds no names of
+// people and no check results.
+func (s *Store) PublicStatus() ([]PublicTool, error) {
+	return queryAll(s, func(r *sql.Rows) (p PublicTool, err error) {
+		err = r.Scan(&p.Name, &p.Available, &p.Total)
+		return
+	}, `SELECT t.name, SUM(i.status = 'stock'), COUNT(*)
+		FROM items i JOIN tools t ON t.id = i.tool_id
+		GROUP BY t.id ORDER BY t.name`)
+}

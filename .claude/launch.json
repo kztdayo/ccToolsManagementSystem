@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "cctools-dev",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "set CCTOOLS_DATA_DIR=%TEMP%\\cctools-preview&& set CCTOOLS_OPEN_WEB=0&& .\\start-dev.bat"],
+      "port": 34115
+    }
+  ]
+}
