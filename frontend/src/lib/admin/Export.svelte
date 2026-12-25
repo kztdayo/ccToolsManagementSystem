@@ -23,8 +23,8 @@
 <div class="card space-y-3">
   <p>コードを貼る工具の一覧を、工具1個につき1行で保存します。CSVはA列が工具コード、B列が工具名です。「コードを貼れない」で登録した工具は入りません。</p>
   <div class="flex flex-wrap gap-3">
-    <button class="btn btn-filled" on:click={() => save(api.ExportCodeCSV)}>工具コードのCSVを保存</button>
-    <button class="btn btn-tonal" on:click={() => save(api.ExportCodeExcel)}>テプラ用のExcelを保存</button>
+    <button class="btn btn-filled" on:click={() => save(api.ExportCodeExcel)}>テプラ用のExcelを保存</button>
+    <button class="btn btn-tonal" on:click={() => save(api.ExportCodeCSV)}>工具コードのCSVを保存</button>
   </div>
   <div class="text-sm text-m3-on-surface-variant">
     <p>テプラ用のExcel（A列から：工具名、置き場所、工具コード、バーコードの12桁）の使い方（TEPRA Label Editor SPC10）：</p>
