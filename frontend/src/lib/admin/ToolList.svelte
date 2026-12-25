@@ -33,6 +33,7 @@
   let map
   let searchBox
   let percent = 100 // size of the barcodes in the individual list
+  let allQuery = '' // search of the list at the bottom
   let stop
 
   $: toolById = Object.fromEntries(tools.map((t) => [t.id, t]))
@@ -49,6 +50,16 @@
   $: chosenUnits = items.filter((i) => selected.includes(i.jan))
   // Only these can have a label.
   $: labelled = selected.filter((jan) => items.some((i) => i.jan === jan && i.hasCode))
+  // The list at the bottom: a picture for each tool from its units, a search by
+  // the same rules as the one on top, and how many units are in each state.
+  $: pictures = Object.fromEntries(items.filter((i) => i.photo).map((i) => [i.toolId, i.photo]))
+  $: found = new Set(filterItems(items, toolById, { ...none, query: allQuery }).map((i) => i.toolId))
+  $: everyTool = tools.filter((t) => found.has(t.id))
+  $: lending = items.reduce((all, i) => {
+    const counts = (all[i.toolId] ??= {})
+    counts[stateOf(i)] = (counts[stateOf(i)] || 0) + 1
+    return all
+  }, {})
 
   onMount(() => {
     load()
@@ -393,6 +404,48 @@
         </li>
       {/each}
     </ul>
+  </details>
+
+  <details class="card">
+    <summary class="cursor-pointer text-lg font-bold">全ての工具リスト（{tools.length}種類）</summary>
+    <input
+      class="field mt-3 w-full max-w-md"
+      type="search"
+      bind:value={allQuery}
+      placeholder="工具名・管理番号などで検索"
+      aria-label="全ての工具リストを検索"
+    />
+    <table class="table mt-3">
+      <thead><tr><th>写真</th><th>工具名</th><th>個数</th><th>貸出状況</th></tr></thead>
+      <tbody>
+        {#each everyTool as tool (tool.id)}
+          <tr>
+            <td class="w-36">
+              {#if pictures[tool.id]}
+                <img class="aspect-[4/3] w-28 rounded-lg object-cover" src={pictures[tool.id]} alt="{tool.name}の写真" loading="lazy" />
+              {:else}
+                <span class="grid aspect-[4/3] w-28 place-items-center rounded-lg bg-m3-surface-container text-sm text-m3-on-surface-variant">
+                  写真なし
+                </span>
+              {/if}
+            </td>
+            <td class="font-bold">{tool.name}</td>
+            <td class="whitespace-nowrap">{tool.total}個</td>
+            <td>
+              <div class="flex flex-wrap gap-1">
+                {#each Object.entries(STATES) as [key, s]}
+                  {#if lending[tool.id]?.[key]}
+                    <span class="chip {s.cls}">{s.label} {lending[tool.id][key]}個</span>
+                  {/if}
+                {/each}
+              </div>
+            </td>
+          </tr>
+        {:else}
+          <tr><td colspan="4">該当する工具がありません</td></tr>
+        {/each}
+      </tbody>
+    </table>
   </details>
 {/if}
 
