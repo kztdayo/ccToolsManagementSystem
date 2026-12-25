@@ -10,7 +10,7 @@
   let value = ''
 
   onMount(() => input.focus())
-  export const focus = () => input?.focus()
+  export const focus = (options) => input?.focus(options)
 
   function submit() {
     const text = value.trim()

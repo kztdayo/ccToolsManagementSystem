@@ -48,15 +48,25 @@ type Settings struct {
 	UserDBInUse      string      `json:"userDbInUse"` // the file that is read
 }
 
-// admin runs f for an open admin screen, holding the lock.
-func admin[T any](a *App, f func() (T, error)) (T, error) {
+// guarded runs f if guard allows it, holding the lock.
+func guarded[T any](a *App, guard func() error, f func() (T, error)) (T, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if err := a.manage(); err != nil {
+	if err := guard(); err != nil {
 		var zero T
 		return zero, err
 	}
 	return f()
+}
+
+// admin runs f for the user list and the admin screen, which need the password.
+func admin[T any](a *App, f func() (T, error)) (T, error) {
+	return guarded(a, a.manage, f)
+}
+
+// staff runs f for the other staff screens, open once the app is unlocked.
+func staff[T any](a *App, f func() (T, error)) (T, error) {
+	return guarded(a, a.kiosk, f)
 }
 
 func (a *App) adminDo(f func() error) error {
@@ -64,9 +74,14 @@ func (a *App) adminDo(f func() error) error {
 	return err
 }
 
+func (a *App) staffDo(f func() error) error {
+	_, err := staff(a, func() (struct{}, error) { return struct{}{}, f() })
+	return err
+}
+
 // Items lists every unit for the tool list.
 func (a *App) Items() ([]store.Item, error) {
-	return admin(a, func() ([]store.Item, error) {
+	return staff(a, func() ([]store.Item, error) {
 		list, err := a.st.Items()
 		folder := a.photos()
 		for i := range list {
@@ -78,19 +93,19 @@ func (a *App) Items() ([]store.Item, error) {
 
 // Tools lists every tool kind.
 func (a *App) Tools() ([]store.Tool, error) {
-	return admin(a, func() ([]store.Tool, error) { return a.st.Tools() })
+	return staff(a, func() ([]store.Tool, error) { return a.st.Tools() })
 }
 
 // AddTool registers units that get a label. picture is a PNG data URL made by
 // the screen, or "".
 func (a *App) AddTool(name string, count int, picture string) ([]string, error) {
-	return admin(a, func() ([]string, error) { return a.addTool(name, count, true, picture) })
+	return staff(a, func() ([]string, error) { return a.addTool(name, count, true, picture) })
 }
 
 // AddCodelessTool registers units that cannot be labelled. A new tool needs a
 // picture, because the borrowing screen shows it instead of a code.
 func (a *App) AddCodelessTool(name string, count int, picture string) ([]string, error) {
-	return admin(a, func() ([]string, error) { return a.addTool(name, count, false, picture) })
+	return staff(a, func() ([]string, error) { return a.addTool(name, count, false, picture) })
 }
 
 // addTool registers the units and saves their pictures. Call it with mu held.
@@ -136,7 +151,7 @@ func (a *App) photos() photo.Folder { return photoFolder(a.dataDir) }
 // SetToolPhoto puts a picture on every unit of a registered tool, replacing the
 // ones they have. picture is a PNG data URL made by the screen.
 func (a *App) SetToolPhoto(toolID int64, picture string) error {
-	return a.adminDo(func() error {
+	return a.staffDo(func() error {
 		if picture == "" {
 			return errors.New("写真を選んでください")
 		}
@@ -163,17 +178,17 @@ func (a *App) SetToolPhoto(toolID int64, picture string) error {
 
 // SetToolLocation records where a tool is kept.
 func (a *App) SetToolLocation(toolID int64, location string) error {
-	return a.adminDo(func() error { return a.st.SetToolLocation(toolID, location) })
+	return a.staffDo(func() error { return a.st.SetToolLocation(toolID, location) })
 }
 
 // SetItemStatus marks a unit lost, under repair or back in stock.
 func (a *App) SetItemStatus(code, status string) error {
-	return a.adminDo(func() error { return a.st.SetItemStatus(code, status) })
+	return a.staffDo(func() error { return a.st.SetItemStatus(code, status) })
 }
 
 // ManualReturn returns a unit for someone who did not scan it.
 func (a *App) ManualReturn(code string) error {
-	return a.adminDo(func() error {
+	return a.staffDo(func() error {
 		_, _, err := a.st.Return(code)
 		return err
 	})
@@ -219,7 +234,7 @@ func (a *App) SaveUserDB(path string) (int, error) {
 
 // CheckBoard returns the open loans, past checks and shelf counts.
 func (a *App) CheckBoard() (CheckBoard, error) {
-	return admin(a, func() (CheckBoard, error) {
+	return staff(a, func() (CheckBoard, error) {
 		b := CheckBoard{MissingMonths: []string{}, Warnings: []string{}}
 		var err error
 		if b.Loans, err = a.st.OpenLoans(); err != nil {
@@ -264,12 +279,12 @@ func (a *App) CheckBoard() (CheckBoard, error) {
 
 // SaveShelfCount records the shelves whose counted number differs.
 func (a *App) SaveShelfCount(counts map[string]int) ([]store.ShelfMismatch, error) {
-	return admin(a, func() ([]store.ShelfMismatch, error) { return a.st.SaveShelfCount(counts) })
+	return staff(a, func() ([]store.ShelfMismatch, error) { return a.st.SaveShelfCount(counts) })
 }
 
 // HolidayMonth returns the days of a month given as "2006-01".
 func (a *App) HolidayMonth(month string) (HolidayMonth, error) {
-	return admin(a, func() (HolidayMonth, error) {
+	return staff(a, func() (HolidayMonth, error) {
 		registered, days, err := a.st.HolidayMonth(month)
 		return HolidayMonth{Registered: registered, Days: days}, err
 	})
@@ -277,7 +292,7 @@ func (a *App) HolidayMonth(month string) (HolidayMonth, error) {
 
 // SaveHolidayMonth replaces the days of a month.
 func (a *App) SaveHolidayMonth(month string, days []store.Holiday) error {
-	return a.adminDo(func() error { return a.st.SaveHolidayMonth(month, days) })
+	return a.staffDo(func() error { return a.st.SaveHolidayMonth(month, days) })
 }
 
 func (a *App) sheet() (label.Sheet, error) {
@@ -386,7 +401,7 @@ func (a *App) ChooseBackupDir() (string, error) {
 func (a *App) labelsFor(codes []string) ([]label.Label, label.Sheet, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if err := a.manage(); err != nil {
+	if err := a.kiosk(); err != nil {
 		return nil, label.Sheet{}, err
 	}
 	var labels []label.Label

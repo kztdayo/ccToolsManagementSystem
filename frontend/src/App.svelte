@@ -12,16 +12,18 @@
   import Users from './lib/admin/Users.svelte'
   import Holidays from './lib/admin/Holidays.svelte'
 
-  // The staff screens of the first screen. They show names, so they open with
-  // the password; so does the admin screen (settings and CSV export).
+  // The staff screens of the first screen.
   const staff = [
-    { id: 'check', label: '朝夕の確認', component: CheckBoard },
     { id: 'tools', label: '工具リスト', component: ToolList },
     { id: 'new', label: '新規工具追加', component: NewTool },
+    { id: 'check', label: '朝夕の確認', component: CheckBoard },
     { id: 'users', label: '利用者', component: Users },
     { id: 'holidays', label: '祝日・休館日', component: Holidays },
   ]
   const tabs = [{ id: 'kiosk', label: '貸出・返却' }, ...staff]
+  // These open with the password: the user list, and the admin screen (settings
+  // and CSV export).
+  const guarded = ['users', 'admin']
 
   let state = null
   let view = 'kiosk'
@@ -43,15 +45,15 @@
     state = await api.State()
   }
 
-  // Going back to lending locks the staff screens again.
+  // Leaving the guarded screens locks them again.
   async function select(id) {
-    if (id === 'kiosk') {
+    if (!guarded.includes(id)) {
       await api.CloseAdmin()
-      view = 'kiosk'
-    } else if (view === 'kiosk') {
-      wanted = id
-    } else {
       view = id
+    } else if (guarded.includes(view)) {
+      view = id
+    } else {
+      wanted = id
     }
   }
 

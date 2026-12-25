@@ -8,6 +8,7 @@
   export let paused = false
 
   let scanner
+  let page // the scrolling area
   let codeless = []
   let cart = [] // units about to be lent
   let user = null
@@ -35,8 +36,15 @@
     }
   }
 
+  // The messages, the borrower and the register button are at the top, and the
+  // checklist may be scrolled far from them.
+  function toTop() {
+    page.scrollTop = 0
+  }
+
   // Messages disappear by themselves, so names do not stay on screen.
   function show(kind, text, undo = 0) {
+    toTop()
     clearTimeout(bannerTimer)
     banner = { kind, text, undo }
     bannerTimer = setTimeout(() => (banner = null), 20000)
@@ -55,6 +63,7 @@
   }
 
   async function scan(text) {
+    toTop()
     if (!cart.length) {
       const r = await api.ScanIdle(text)
       if (r.kind === 'borrow') {
@@ -123,23 +132,53 @@
     scanner.focus()
   }
 
-  function remove(jan) {
-    cart = cart.filter((i) => i.jan !== jan)
+  function keep(units) {
+    cart = units
     if (!cart.length) clearBorrow()
+  }
+
+  function remove(jan) {
+    keep(cart.filter((i) => i.jan !== jan))
     scanner.focus()
   }
 
-  function pick(tool) {
+  async function addUnit(tool) {
+    const item = await api.PickUnit(
+      tool.id,
+      cart.map((i) => i.jan),
+    )
+    if (!cart.length) clearBorrow()
+    cart = [...cart, item]
+    banner = null
+  }
+
+  // The checklist gives the focus back to the reader, which a ticked box would
+  // keep from it, without scrolling away from the list.
+  function focusReader() {
+    scanner.focus({ preventScroll: true })
+  }
+
+  // A box is ticked while the tool is in the borrow list, not as soon as it is
+  // clicked, so a unit that cannot be picked leaves it empty.
+  function check(tool, box) {
+    const wanted = box.checked
+    box.checked = inCart(tool.id) > 0
+    focusReader()
     enqueue(async () => {
-      const item = await api.PickUnit(
-        tool.id,
-        cart.map((i) => i.jan),
-      )
-      if (!cart.length) clearBorrow()
-      cart = [...cart, item]
-      banner = null
-      scanner.focus()
+      if (!wanted) keep(cart.filter((i) => i.toolId !== tool.id))
+      else if (!inCart(tool.id)) await addUnit(tool)
     })
+  }
+
+  function addOne(tool) {
+    focusReader()
+    enqueue(() => addUnit(tool))
+  }
+
+  function takeOne(tool) {
+    const last = cart.findLast((i) => i.toolId === tool.id)
+    keep(cart.filter((i) => i !== last))
+    focusReader()
   }
 
   async function undo(loanId) {
@@ -184,7 +223,7 @@
 </script>
 
 <div class="flex h-full flex-col">
-  <main class="flex-1 overflow-auto p-6">
+  <main bind:this={page} class="flex-1 overflow-auto p-6">
     <div class="mx-auto max-w-3xl space-y-5">
       {#if banner}
         <div class="flex items-center justify-between gap-4 rounded-2xl px-5 py-4 {BANNER[banner.kind]}" role="status">
@@ -267,24 +306,61 @@
         {/if}
       </section>
 
-      {#if codeless.length}
-        <section class="card">
-          <h2 class="mb-3 text-lg font-bold">コードがない工具：借りる</h2>
-          <div class="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">
+      <section class="card">
+        <h2 class="mb-3 text-lg font-bold">コードがない工具：借りる</h2>
+        {#if codeless.length}
+          <ul class="divide-y divide-m3-outline-variant">
             {#each codeless as c (c.tool.id)}
-              <button
-                class="rounded-xl border border-m3-outline-variant p-2 text-left enabled:hover:bg-m3-primary/10 disabled:opacity-40"
-                disabled={c.tool.available - inCart(c.tool.id) <= 0}
-                on:click={() => pick(c.tool)}
-              >
-                <img class="mb-2 aspect-[4/3] w-full rounded-lg object-cover" src={c.tool.photo} alt="" />
-                <span class="block font-bold">{c.tool.name}</span>
-                <span class="text-m3-on-surface-variant">残り {c.tool.available - inCart(c.tool.id)}個</span>
-              </button>
+              {@const count = inCart(c.tool.id)}
+              {@const left = c.tool.available - count}
+              <li class="flex items-center gap-3 py-2">
+                <label
+                  class="flex min-w-0 flex-1 items-center gap-4 rounded-lg p-1 {c.tool.available > 0
+                    ? 'cursor-pointer hover:bg-m3-primary/10'
+                    : 'opacity-40'}"
+                >
+                  <input
+                    type="checkbox"
+                    class="h-6 w-6 shrink-0 accent-m3-primary"
+                    checked={count > 0}
+                    disabled={!count && c.tool.available <= 0}
+                    on:change={(e) => check(c.tool, e.currentTarget)}
+                  />
+                  <img class="aspect-[4/3] w-28 shrink-0 rounded-lg object-cover" src={c.tool.photo} alt="" />
+                  <span class="min-w-0">
+                    <span class="block text-lg font-bold">{c.tool.name}</span>
+                    <span class="text-m3-on-surface-variant">残り {left}個</span>
+                  </span>
+                </label>
+                {#if count}
+                  <div class="flex shrink-0 items-center gap-2">
+                    <button
+                      class="btn btn-outlined w-11 px-0 text-xl"
+                      aria-label="{c.tool.name}を1個減らす"
+                      on:click={() => takeOne(c.tool)}
+                    >
+                      −
+                    </button>
+                    <span class="min-w-[3rem] text-center text-lg font-bold">{count}個</span>
+                    <button
+                      class="btn btn-outlined w-11 px-0 text-xl"
+                      aria-label="{c.tool.name}を1個増やす"
+                      disabled={left <= 0}
+                      on:click={() => addOne(c.tool)}
+                    >
+                      ＋
+                    </button>
+                  </div>
+                {/if}
+              </li>
             {/each}
-          </div>
-        </section>
-      {/if}
+          </ul>
+        {:else}
+          <p class="text-m3-on-surface-variant">
+            コードがない工具は、まだありません。「新規工具追加」で「コードを貼れない」を選んで登録すると、ここに並びます。
+          </p>
+        {/if}
+      </section>
 
       {#if !borrowing && onLoan.length}
         <section class="card">

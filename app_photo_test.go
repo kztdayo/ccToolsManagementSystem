@@ -192,7 +192,7 @@ func TestAPictureIsNotSetWithoutGoodReason(t *testing.T) {
 	refused("unreadable", a.SetToolPhoto(id, "data:image/png;base64,AAAA"), "写真を読み込めません")
 	refused("unknown tool", a.SetToolPhoto(id+100, url), "登録されていない工具です")
 
-	a.admin = false
+	a.unlocked = false
 	_, locked := a.Items()
 	if locked == nil {
 		t.Fatal("the screen is not locked")
