@@ -3,6 +3,7 @@ package label_test
 import (
 	"bytes"
 	"image/png"
+	"math"
 	"testing"
 
 	"github.com/boombuler/barcode/ean"
@@ -14,6 +15,9 @@ import (
 // the quiet zones a scanner needs, in the same proportions as the printed label.
 func TestBarcodePNG(t *testing.T) {
 	const number, px = "2000000100012", 4
+	if math.Abs(BarcodeWidth-37.29) > 1e-9 {
+		t.Errorf("%v mm wide, want the standard 37.29", BarcodeWidth)
+	}
 	data, err := BarcodePNG(number)
 	if err != nil {
 		t.Fatal(err)

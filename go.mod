@@ -6,7 +6,6 @@ require (
 	github.com/boombuler/barcode v1.2.0
 	github.com/go-ole/go-ole v1.3.0
 	github.com/wailsapp/wails/v2 v2.17.0
-	golang.org/x/image v0.49.0
 	golang.org/x/sys v0.51.0
 	modernc.org/sqlite v1.57.0
 )

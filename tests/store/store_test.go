@@ -595,34 +595,7 @@ func TestCodeExcelFillsTepraEquipmentLabels(t *testing.T) {
 	if err := s.WriteCodeExcel(&buf); err != nil {
 		t.Fatal(err)
 	}
-	z, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	parts := map[string][]byte{}
-	for _, f := range z.File {
-		r, err := f.Open()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if parts[f.Name], err = io.ReadAll(r); err != nil {
-			t.Fatal(err)
-		}
-		r.Close()
-	}
-
-	var sheet struct {
-		Rows []struct {
-			Texts []string `xml:"c>is>t"`
-		} `xml:"sheetData>row"`
-	}
-	if err := xml.Unmarshal(parts["xl/worksheets/sheet1.xml"], &sheet); err != nil {
-		t.Fatal(err)
-	}
-	got := [][]string{}
-	for _, row := range sheet.Rows {
-		got = append(got, row.Texts)
-	}
+	got, parts := workbook(t, buf.Bytes())
 	want := [][]string{
 		{"備品名", "資産種別", "管理番号", "バーコード", "見本"},
 		{"電動ドライバー", "棚A", drivers[0], drivers[0][:12]},
@@ -639,6 +612,83 @@ func TestCodeExcelFillsTepraEquipmentLabels(t *testing.T) {
 		}
 		if got := parts[fmt.Sprintf("xl/media/image%d.png", i+1)]; len(picture) == 0 || !bytes.Equal(got, picture) {
 			t.Errorf("picture %d is not the barcode of %s", i+1, code)
+		}
+	}
+}
+
+// workbook reads the cell texts of the first sheet of an xlsx file, and its parts.
+func workbook(t *testing.T, data []byte) ([][]string, map[string][]byte) {
+	t.Helper()
+	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := map[string][]byte{}
+	for _, f := range z.File {
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if parts[f.Name], err = io.ReadAll(r); err != nil {
+			t.Fatal(err)
+		}
+		r.Close()
+	}
+	var sheet struct {
+		Rows []struct {
+			Texts []string `xml:"c>is>t"`
+		} `xml:"sheetData>row"`
+	}
+	if err := xml.Unmarshal(parts["xl/worksheets/sheet1.xml"], &sheet); err != nil {
+		t.Fatal(err)
+	}
+	rows := [][]string{}
+	for _, row := range sheet.Rows {
+		rows = append(rows, row.Texts)
+	}
+	return rows, parts
+}
+
+func TestCodeExcelOfTheChosenUnitsOnly(t *testing.T) {
+	s, _ := newStore(t)
+	pliers := mustAdd(t, s, "ペンチ", 3)
+	driver := mustAdd(t, s, "ドライバー", 1)[0]
+	chalk, err := s.AddTool("チョーク", 1, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var buf bytes.Buffer
+	if err := s.WriteCodeExcelOf(&buf, []string{driver, pliers[2], pliers[0]}); err != nil {
+		t.Fatal(err)
+	}
+	got, parts := workbook(t, buf.Bytes())
+	want := [][]string{ // in the order of the codes, as the whole list is
+		{"備品名", "資産種別", "管理番号", "バーコード", "見本"},
+		{"ペンチ", "", pliers[0], pliers[0][:12]},
+		{"ペンチ", "", pliers[2], pliers[2][:12]},
+		{"ドライバー", "", driver, driver[:12]},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("sheet = %q\nwant %q", got, want)
+	}
+	if parts["xl/media/image3.png"] == nil || parts["xl/media/image4.png"] != nil {
+		t.Error("there is not one picture for each chosen unit")
+	}
+
+	// Nothing is written for a list that holds something without a label.
+	if err := s.DeleteUnits([]string{pliers[1]}); err != nil {
+		t.Fatal(err)
+	}
+	for name, codes := range map[string][]string{
+		"nothing chosen": nil,
+		"codeless":       {pliers[0], chalk[0]},
+		"deleted":        {pliers[1]},
+		"unknown":        {"2000000000000"},
+	} {
+		var out bytes.Buffer
+		if err := s.WriteCodeExcelOf(&out, codes); err == nil || out.Len() != 0 {
+			t.Errorf("%s: %d bytes, %v", name, out.Len(), err)
 		}
 	}
 }

@@ -3,7 +3,9 @@ package store
 import (
 	"database/sql"
 	"encoding/csv"
+	"errors"
 	"io"
+	"slices"
 	"strings"
 
 	"cctools/internal/label"
@@ -72,6 +74,35 @@ func (s *Store) WriteCodeExcel(w io.Writer) error {
 	if err != nil {
 		return err
 	}
+	return writeTepra(w, units)
+}
+
+// WriteCodeExcelOf is WriteCodeExcel for the chosen units only. It writes
+// nothing if one of them has no label.
+func (s *Store) WriteCodeExcelOf(w io.Writer, codes []string) error {
+	if len(codes) == 0 {
+		return errors.New("出力する工具を選んでください")
+	}
+	all, err := s.labelled()
+	if err != nil {
+		return err
+	}
+	found := map[string]bool{}
+	var units []labelledUnit
+	for _, u := range all {
+		if slices.Contains(codes, u.JAN) {
+			units, found[u.JAN] = append(units, u), true
+		}
+	}
+	for _, code := range codes {
+		if !found[code] {
+			return errors.New("ラベルを作れない工具です: " + code)
+		}
+	}
+	return writeTepra(w, units)
+}
+
+func writeTepra(w io.Writer, units []labelledUnit) error {
 	rows := make([]xlsx.Row, len(units))
 	for i, u := range units {
 		picture, err := label.BarcodePNG(u.JAN)

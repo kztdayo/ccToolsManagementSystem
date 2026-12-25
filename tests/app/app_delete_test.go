@@ -33,8 +33,8 @@ func TestDeletingFromTheToolListNeedsThePassword(t *testing.T) {
 	if _, err := a.Loans(); err != ErrNotAdminForTest {
 		t.Errorf("deleting opened the guarded screens: %v", err)
 	}
-	if _, err := a.LabelPages(codes[:1]); err == nil {
-		t.Error("made a label for a deleted unit")
+	if _, err := a.ExportCodeExcelOf(codes[:1]); err == nil {
+		t.Error("put a deleted unit in the label data")
 	}
 	SetUnlockedForTest(a, false)
 	if err := a.DeleteUnits(codes[2:], "4821"); err != ErrLockedForTest {

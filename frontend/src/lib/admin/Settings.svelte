@@ -11,15 +11,6 @@
   let pinAgain = ''
   let reading = false
 
-  const SHEET_FIELDS = [
-    ['cols', '列数'],
-    ['rows', '行数'],
-    ['labelWidth', 'ラベルの幅 mm'],
-    ['labelHeight', 'ラベルの高さ mm'],
-    ['marginTop', '上の余白 mm'],
-    ['marginLeft', '左の余白 mm'],
-  ]
-
   // What the reminder template can fill in.
   const PLACEHOLDERS = [
     ['{name}', '名前'],
@@ -233,22 +224,6 @@
       <button type="button" class="btn btn-outlined" on:click={chooseBackupDir}>フォルダを選ぶ</button>
       <button class="btn btn-filled">保存</button>
     </div>
-  </form>
-
-  <form
-    class="card space-y-3"
-    on:submit|preventDefault={() => attempt(() => api.SaveSheet(settings.sheet), 'ラベル用紙の設定を保存しました')}
-  >
-    <h3 class="text-lg font-bold">ラベル用紙（A4）</h3>
-    <div class="flex flex-wrap gap-4">
-      {#each SHEET_FIELDS as [key, label]}
-        <label class="flex flex-col gap-1">
-          <span class="text-sm font-bold">{label}</span>
-          <input class="field w-32" type="number" step="0.1" min="0" bind:value={settings.sheet[key]} />
-        </label>
-      {/each}
-    </div>
-    <button class="btn btn-filled">保存</button>
   </form>
 
   <form class="card space-y-3" on:submit|preventDefault={changePIN}>

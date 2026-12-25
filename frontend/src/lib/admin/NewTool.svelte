@@ -3,8 +3,8 @@
   import * as api from '../api'
   import { errorText, fail, notify } from '../notice'
   import { toPNG } from '../photo'
-  import { printPages } from '../print'
   import PlaceSelect, { savePlace } from './PlaceSelect.svelte'
+  import TepraSteps, { saveTepra } from './TepraSteps.svelte'
 
   let tools = []
   let hasCode = true
@@ -64,23 +64,6 @@
       notify(`工具は登録しましたが、置き場所を保存できませんでした: ${errorText(e)}`, 'error')
     }
   }
-
-  async function printOut() {
-    try {
-      printPages(await api.LabelPages(added.codes))
-    } catch (e) {
-      fail(e)
-    }
-  }
-
-  async function save() {
-    try {
-      const path = await api.SaveLabels(added.codes)
-      if (path) notify(`保存しました：${path}`)
-    } catch (e) {
-      fail(e)
-    }
-  }
 </script>
 
 <form class="card space-y-4" on:submit|preventDefault={add}>
@@ -134,13 +117,13 @@
     <p class="text-lg font-bold">「{added.name}」を {added.codes.length}個 登録しました</p>
     <p class="break-all tabular-nums text-m3-on-surface-variant">{added.codes.join('　')}</p>
     {#if added.hasCode}
-      <div class="flex gap-3">
-        <button class="btn btn-filled" on:click={printOut}>印刷（A4シール用紙）</button>
-        <button class="btn btn-tonal" on:click={save}>PDFで保存（A4シール用紙）</button>
-      </div>
+      <button class="btn btn-filled" on:click={() => saveTepra(added.codes)}>
+        テプラ用のExcelを保存（{added.codes.length}個）
+      </button>
       <p class="rounded-xl bg-m3-warning-container px-4 py-3 text-m3-on-warning-container">
-        シールに印刷して、工具に貼ってください。印刷は 100%（拡大縮小なし）にします。
+        テプラで印刷して、工具に貼ってください。
       </p>
+      <TepraSteps />
     {:else}
       <p>ラベルは出力しません。貸出画面の「コードがない工具」に表示されます。</p>
     {/if}

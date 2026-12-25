@@ -2,17 +2,14 @@ package app
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
-	"cctools/internal/label"
 	"cctools/internal/photo"
 	"cctools/internal/store"
 	"cctools/internal/userdb"
@@ -21,7 +18,6 @@ import (
 )
 
 const (
-	settingSheet  = "label_sheet"
 	settingBackup = "backup_dir"
 )
 
@@ -43,13 +39,12 @@ type HolidayMonth struct {
 
 // Settings is what staff can configure.
 type Settings struct {
-	Sheet            label.Sheet `json:"sheet"`
-	BackupDir        string      `json:"backupDir"`
-	DefaultBackupDir string      `json:"defaultBackupDir"`
-	UserDB           string      `json:"userDb"`      // chosen on the screen; "" = default
-	UserDBInUse      string      `json:"userDbInUse"` // the file that is read
-	MailSubject      string      `json:"mailSubject"` // text of the reminder mails
-	MailBody         string      `json:"mailBody"`
+	BackupDir        string `json:"backupDir"`
+	DefaultBackupDir string `json:"defaultBackupDir"`
+	UserDB           string `json:"userDb"`      // chosen on the screen; "" = default
+	UserDBInUse      string `json:"userDbInUse"` // the file that is read
+	MailSubject      string `json:"mailSubject"` // text of the reminder mails
+	MailBody         string `json:"mailBody"`
 
 	Calendar CalendarStatus `json:"calendar"`
 }
@@ -320,22 +315,9 @@ func (a *App) SaveHolidayMonth(month string, days []store.Holiday) error {
 	return a.staffDo(func() error { return a.st.SaveHolidayMonth(month, days) })
 }
 
-func (a *App) sheet() (label.Sheet, error) {
-	v, err := a.st.Setting(settingSheet)
-	if err != nil || v == "" {
-		return label.DefaultSheet(), err
-	}
-	var s label.Sheet
-	return s, json.Unmarshal([]byte(v), &s)
-}
-
 // Settings returns the configurable values.
 func (a *App) Settings() (Settings, error) {
 	return admin(a, func() (Settings, error) {
-		sheet, err := a.sheet()
-		if err != nil {
-			return Settings{}, err
-		}
 		dir, err := a.st.Setting(settingBackup)
 		if err != nil {
 			return Settings{}, err
@@ -354,7 +336,6 @@ func (a *App) Settings() (Settings, error) {
 		}
 		mail, err := a.mailTemplate()
 		return Settings{
-			Sheet:            sheet,
 			BackupDir:        dir,
 			DefaultBackupDir: a.defaultBackupDir(),
 			UserDB:           userDB,
@@ -363,20 +344,6 @@ func (a *App) Settings() (Settings, error) {
 			MailBody:         mail.Body,
 			Calendar:         calendar,
 		}, err
-	})
-}
-
-// SaveSheet stores the sticker sheet layout.
-func (a *App) SaveSheet(s label.Sheet) error {
-	return a.adminDo(func() error {
-		if err := s.Validate(); err != nil {
-			return err
-		}
-		v, err := json.Marshal(s)
-		if err != nil {
-			return err
-		}
-		return a.st.SetSetting(settingSheet, string(v))
 	})
 }
 
@@ -434,92 +401,6 @@ func (a *App) ChooseBackupDir() (string, error) {
 	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: "バックアップ先のフォルダ"})
 }
 
-func (a *App) labelsFor(codes []string) ([]label.Label, label.Sheet, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if err := a.kiosk(); err != nil {
-		return nil, label.Sheet{}, err
-	}
-	var labels []label.Label
-	for _, code := range codes {
-		it, ok, err := a.st.Item(code)
-		if err != nil {
-			return nil, label.Sheet{}, err
-		}
-		if !ok || !it.HasCode {
-			return nil, label.Sheet{}, errors.New("ラベルを作れない工具です: " + code)
-		}
-		labels = append(labels, label.Label{Name: it.Name, JAN: it.JAN})
-	}
-	if len(labels) == 0 {
-		return nil, label.Sheet{}, errors.New("印刷する工具を選んでください")
-	}
-	sheet, err := a.sheet()
-	return labels, sheet, err
-}
-
-// SaveLabels writes the labels as a PDF of sticker sheets. It returns the saved
-// place, or "" when the dialog was cancelled.
-func (a *App) SaveLabels(codes []string) (string, error) {
-	labels, sheet, err := a.labelsFor(codes)
-	if err != nil {
-		return "", err
-	}
-	var buf bytes.Buffer
-	if err := label.PDF(&buf, labels, sheet); err != nil {
-		return "", err
-	}
-	return a.savePDF("ラベルを保存", "工具ラベル_"+time.Now().Format("20060102")+".pdf", buf.Bytes())
-}
-
-// LabelPages lays the chosen units out on sticker sheets as SaveLabels does, as
-// one SVG per page for the screen to print.
-func (a *App) LabelPages(codes []string) ([]string, error) {
-	labels, sheet, err := a.labelsFor(codes)
-	if err != nil {
-		return nil, err
-	}
-	return label.SVG(labels, sheet)
-}
-
-// LabelListPages is the list of SaveLabelList, to print.
-func (a *App) LabelListPages(codes []string, percent int) ([]string, error) {
-	labels, _, err := a.labelsFor(slices.Sorted(slices.Values(codes))) // keeps each tool together
-	if err != nil {
-		return nil, err
-	}
-	return label.ListSVG(labels, float64(percent)/100)
-}
-
-// SaveLabelList writes the chosen units as a list on A4, the code and the name
-// under each barcode, at percent of the standard size. It returns the saved
-// place, or "" when the dialog was cancelled.
-func (a *App) SaveLabelList(codes []string, percent int) (string, error) {
-	sorted := slices.Sorted(slices.Values(codes)) // keeps each tool together
-	labels, _, err := a.labelsFor(sorted)
-	if err != nil {
-		return "", err
-	}
-	var buf bytes.Buffer
-	if err := label.ListPDF(&buf, labels, float64(percent)/100); err != nil {
-		return "", err
-	}
-	return a.savePDF("一覧を保存", "工具一覧_"+time.Now().Format("20060102")+".pdf", buf.Bytes())
-}
-
-// savePDF asks where to put a PDF. It returns "" when cancelled.
-func (a *App) savePDF(title, name string, data []byte) (string, error) {
-	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		Title:           title,
-		DefaultFilename: name,
-		Filters:         []runtime.FileFilter{{DisplayName: "PDF", Pattern: "*.pdf"}},
-	})
-	if err != nil || path == "" {
-		return "", err
-	}
-	return path, os.WriteFile(path, data, 0o600)
-}
-
 // ExportCSV saves the lending history. It returns "" when cancelled.
 func (a *App) ExportCSV() (string, error) {
 	return a.saveExport("貸出記録を保存", "貸出記録", csvFile, (*store.Store).WriteCSV)
@@ -534,6 +415,20 @@ func (a *App) ExportCodeCSV() (string, error) {
 // "" when cancelled.
 func (a *App) ExportCodeExcel() (string, error) {
 	return a.saveExport("バーコード付きの一覧を保存", "工具コード", excelFile, (*store.Store).WriteCodeExcel)
+}
+
+// ExportCodeExcelOf saves the same data for the chosen units only, from the new
+// tool screen and the tool list. It returns "" when cancelled.
+func (a *App) ExportCodeExcelOf(codes []string) (string, error) {
+	data, err := staff(a, func() ([]byte, error) {
+		var buf bytes.Buffer
+		err := a.st.WriteCodeExcelOf(&buf, codes)
+		return buf.Bytes(), err
+	})
+	if err != nil {
+		return "", err
+	}
+	return a.saveAs("テプラ用のExcelを保存", "工具コード_選んだ分", excelFile, data)
 }
 
 var (
@@ -551,6 +446,11 @@ func (a *App) saveExport(title, name string, kind runtime.FileFilter, write func
 	if err != nil {
 		return "", err
 	}
+	return a.saveAs(title, name, kind, data)
+}
+
+// saveAs asks where to put a file, named with today's date unless changed.
+func (a *App) saveAs(title, name string, kind runtime.FileFilter, data []byte) (string, error) {
 	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
 		Title:           title,
 		DefaultFilename: name + "_" + time.Now().Format("20060102") + strings.TrimPrefix(kind.Pattern, "*"),

@@ -2,12 +2,12 @@
   import { onDestroy, onMount } from 'svelte'
   import * as api from '../api'
   import { ask, fail, notify } from '../notice'
-  import { printPages } from '../print'
   import { stateOf, STATES } from '../util'
   import { AREAS, OBJECTS, TAGS } from '../floor1'
   import { areaAt, areaOfShelf, filterItems, filterObjects, OBJECT_TYPES, shelfOf } from '../toolSearch'
   import FloorMap from './FloorMap.svelte'
   import PlaceSelect, { savePlace } from './PlaceSelect.svelte'
+  import { saveTepra } from './TepraSteps.svelte'
   import ToolDetail from './ToolDetail.svelte'
   import PinDialog from '../PinDialog.svelte'
 
@@ -34,7 +34,6 @@
   let removing = null // { codes, what, message }: waiting for the password
   let map
   let searchBox
-  let percent = 100 // size of the barcodes in the individual list
   let allQuery = '' // search of the list at the bottom
   let stop
 
@@ -179,34 +178,6 @@
     searchBox.focus()
   }
 
-  async function savePDF() {
-    try {
-      const path = await api.SaveLabels(labelled)
-      if (path) notify(`保存しました：${path}`)
-    } catch (e) {
-      fail(e)
-    }
-  }
-
-  // Individual printing: the chosen tools as a list on A4, at the chosen size.
-  async function saveList() {
-    try {
-      const path = await api.SaveLabelList(labelled, Math.round(percent))
-      if (path) notify(`保存しました：${path}`)
-    } catch (e) {
-      fail(e)
-    }
-  }
-
-  // The chosen tools straight to the printer; pages is LabelPages or LabelListPages.
-  async function printOut(pages) {
-    try {
-      printPages(await pages)
-    } catch (e) {
-      fail(e)
-    }
-  }
-
   async function saveLocation(tool) {
     try {
       await savePlace(tool, locations[tool.id])
@@ -236,39 +207,21 @@
   </div>
 {/if}
 
-<form class="card flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2" on:submit|preventDefault={saveList}>
+<div class="card flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2">
   <span class="font-bold">選んだ {selected.length}件</span>
-  <button type="button" class="btn btn-filled" disabled={!labelled.length} on:click={() => printOut(api.LabelPages(labelled))}>
-    ラベル印刷
+  <button type="button" class="btn btn-filled" disabled={!labelled.length} on:click={() => saveTepra(labelled)}>
+    テプラ用のExcelを保存
   </button>
-  <button type="button" class="btn btn-tonal" disabled={!labelled.length} on:click={savePDF}>PDFで保存</button>
   <button type="button" class="btn btn-danger" disabled={!selected.length} on:click={() => askRemove(chosenUnits)}>
     削除
   </button>
   {#if labelled.length < selected.length}
     <span class="text-sm text-m3-on-surface-variant">コードなし{selected.length - labelled.length}件はラベルを作れません</span>
   {/if}
-  <div class="ml-auto flex flex-wrap items-center gap-2">
-    <h3 class="font-bold">個別印刷（A4の一覧）</h3>
-    <label class="flex items-center gap-2">
-      大きさ
-      <input class="field w-20" type="number" min="80" max="200" step="1" required bind:value={percent} />
-      %
-    </label>
-    <span class="text-sm text-m3-on-surface-variant">
-      {percent >= 80 && percent <= 200 ? `横幅 ${((37.29 * percent) / 100).toFixed(1)}mm` : '80〜200で指定してください'}
-    </span>
-    <button
-      type="button"
-      class="btn btn-filled"
-      disabled={!labelled.length}
-      on:click={() => printOut(api.LabelListPages(labelled, Math.round(percent)))}
-    >
-      一覧を印刷
-    </button>
-    <button class="btn btn-tonal" disabled={!labelled.length}>一覧をPDF保存</button>
-  </div>
-</form>
+  <span class="ml-auto text-sm text-m3-on-surface-variant">
+    保存したExcelは、SPC10の「備品管理」→「複数データ（流し込み）」で印刷します
+  </span>
+</div>
 
 <div class="grid gap-4 md:h-[calc(100vh-15rem)] md:min-h-[520px] md:grid-cols-[340px_1fr] md:grid-rows-1 xl:grid-cols-[400px_1fr]">
   <section class="card flex min-h-0 flex-col overflow-hidden p-0" aria-label="工具の検索と一覧">
