@@ -422,40 +422,18 @@ func (a *App) labelsFor(codes []string) ([]label.Label, label.Sheet, error) {
 	return labels, sheet, err
 }
 
-// SaveLabels writes the labels as one PDF or one PNG per unit. It returns the
-// saved place, or "" when the dialog was cancelled.
-func (a *App) SaveLabels(codes []string, format string) (string, error) {
+// SaveLabels writes the labels as a PDF of sticker sheets. It returns the saved
+// place, or "" when the dialog was cancelled.
+func (a *App) SaveLabels(codes []string) (string, error) {
 	labels, sheet, err := a.labelsFor(codes)
 	if err != nil {
 		return "", err
 	}
-	today := time.Now().Format("20060102")
-
-	switch format {
-	case "pdf":
-		var buf bytes.Buffer
-		if err := label.PDF(&buf, labels, sheet); err != nil {
-			return "", err
-		}
-		return a.savePDF("ラベルを保存", "工具ラベル_"+today+".pdf", buf.Bytes())
-
-	case "png":
-		dir, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: "ラベルを保存するフォルダ"})
-		if err != nil || dir == "" {
-			return "", err
-		}
-		for _, l := range labels {
-			data, err := label.PNG(l, sheet)
-			if err != nil {
-				return "", err
-			}
-			if err := os.WriteFile(filepath.Join(dir, l.JAN+".png"), data, 0o600); err != nil {
-				return "", err
-			}
-		}
-		return dir, nil
+	var buf bytes.Buffer
+	if err := label.PDF(&buf, labels, sheet); err != nil {
+		return "", err
 	}
-	return "", errors.New("形式を選んでください")
+	return a.savePDF("ラベルを保存", "工具ラベル_"+time.Now().Format("20060102")+".pdf", buf.Bytes())
 }
 
 // LabelPages lays the chosen units out on sticker sheets as SaveLabels does, as

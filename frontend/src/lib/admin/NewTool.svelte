@@ -3,6 +3,7 @@
   import * as api from '../api'
   import { fail, notify } from '../notice'
   import { toPNG } from '../photo'
+  import { printPages } from '../print'
 
   let tools = []
   let hasCode = true
@@ -50,9 +51,17 @@
     busy = false
   }
 
-  async function save(format) {
+  async function printOut() {
     try {
-      const path = await api.SaveLabels(added.codes, format)
+      printPages(await api.LabelPages(added.codes))
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  async function save() {
+    try {
+      const path = await api.SaveLabels(added.codes)
       if (path) notify(`保存しました：${path}`)
     } catch (e) {
       fail(e)
@@ -108,8 +117,8 @@
     <p class="break-all tabular-nums text-m3-on-surface-variant">{added.codes.join('　')}</p>
     {#if added.hasCode}
       <div class="flex gap-3">
-        <button class="btn btn-filled" on:click={() => save('pdf')}>PDFで保存（A4シール用紙）</button>
-        <button class="btn btn-tonal" on:click={() => save('png')}>PNGで保存（1個につき1枚）</button>
+        <button class="btn btn-filled" on:click={printOut}>印刷（A4シール用紙）</button>
+        <button class="btn btn-tonal" on:click={save}>PDFで保存（A4シール用紙）</button>
       </div>
       <p class="rounded-xl bg-m3-warning-container px-4 py-3 text-m3-on-warning-container">
         シールに印刷して、工具に貼ってください。印刷は 100%（拡大縮小なし）にします。

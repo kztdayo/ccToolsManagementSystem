@@ -2,9 +2,7 @@ package label
 
 import (
 	"bytes"
-	"encoding/binary"
-	"image"
-	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -37,54 +35,25 @@ func TestPDFFillsOnePagePerSheet(t *testing.T) {
 	}
 }
 
-func TestPNGIsPrintedAtStandardSize(t *testing.T) {
-	data, err := PNG(labels(1)[0], DefaultSheet())
+// What the PDF and the printed page both draw.
+func TestBarsAreAtStandardSize(t *testing.T) {
+	sheet := DefaultSheet()
+	d, err := layout(labels(1)[0], sheet)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out := os.Getenv("CCTOOLS_SAMPLE_DIR"); out != "" {
-		os.WriteFile(filepath.Join(out, "label.png"), data, 0o600)
-	}
-	img, err := png.Decode(bytes.NewReader(data))
-	if err != nil {
-		t.Fatal(err)
-	}
-	// 66 x 33.9 mm at 8 px per 0.33 mm module.
-	if b := img.Bounds(); b.Dx() != 1600 || b.Dy() != 822 {
-		t.Fatalf("size = %v", b.Size())
-	}
-	i := bytes.Index(data, []byte("pHYs"))
-	if i < 0 || binary.BigEndian.Uint32(data[i+4:]) != 24242 {
-		t.Fatal("resolution is missing")
+	if len(d.bars) != 30 {
+		t.Fatalf("bars = %d, want 30", len(d.bars))
 	}
 	// The start guard is bar, space, bar, each exactly one module wide.
-	runs := darkRuns(img, img.Bounds().Dy()/2)
-	if len(runs) != 30 || runs[0].width != 8 || runs[1].start-runs[0].start != 16 {
-		t.Fatalf("bars = %d, first = %+v", len(runs), runs[:2])
+	first, second, last := d.bars[0], d.bars[1], d.bars[29]
+	if math.Abs(first.w-0.33) > 1e-9 || math.Abs(second.x-first.x-0.66) > 1e-9 {
+		t.Errorf("start guard = %+v %+v", first, second)
 	}
 	// Left and right quiet zones are kept.
-	if runs[0].start < 11*8 || img.Bounds().Dx()-(runs[29].start+runs[29].width) < 7*8 {
-		t.Fatal("quiet zone too small")
+	if first.x < 11*0.33 || sheet.LabelWidth-(last.x+last.w) < 7*0.33 {
+		t.Errorf("quiet zone too small: %+v %+v", first, last)
 	}
-}
-
-type run struct{ start, width int }
-
-func darkRuns(img image.Image, y int) []run {
-	var runs []run
-	inRun := false
-	for x := range img.Bounds().Dx() {
-		r, _, _, _ := img.At(x, y).RGBA()
-		dark := r < 0x8000
-		switch {
-		case dark && !inRun:
-			runs = append(runs, run{x, 1})
-		case dark:
-			runs[len(runs)-1].width++
-		}
-		inRun = dark
-	}
-	return runs
 }
 
 func TestRejectsBadInput(t *testing.T) {

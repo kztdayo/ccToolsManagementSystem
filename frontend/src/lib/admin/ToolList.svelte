@@ -57,9 +57,9 @@
     }
   }
 
-  async function print(format) {
+  async function savePDF() {
     try {
-      const path = await api.SaveLabels(selected, format)
+      const path = await api.SaveLabels(selected)
       if (path) notify(`保存しました：${path}`)
     } catch (e) {
       fail(e)
@@ -143,8 +143,7 @@
     <button class="btn btn-filled" disabled={!selected.length} on:click={() => printOut(api.LabelPages(selected))}>
       印刷
     </button>
-    <button class="btn btn-tonal" disabled={!selected.length} on:click={() => print('pdf')}>PDFで保存</button>
-    <button class="btn btn-tonal" disabled={!selected.length} on:click={() => print('png')}>PNGで保存</button>
+    <button class="btn btn-tonal" disabled={!selected.length} on:click={savePDF}>PDFで保存</button>
   </div>
 </div>
 
