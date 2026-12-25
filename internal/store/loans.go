@@ -28,6 +28,9 @@ type Loan struct {
 	Status      string `json:"status"` // state of the unit
 	Deadline    string `json:"deadline"`
 	OverdueDays int    `json:"overdueDays"`
+	RemindedAt  string `json:"remindedAt"` // last reminder mail about it
+	UserID      int64  `json:"userId"`
+	StudentNo   string `json:"-"`
 }
 
 var overdueDays = due.OverdueDays
@@ -55,7 +58,8 @@ func (s *Store) loans(where string, args ...any) ([]Loan, error) {
 	now := s.Now()
 	return queryAll(s, func(r *sql.Rows) (Loan, error) {
 		var l Loan
-		if err := r.Scan(&l.ID, &l.JAN, &l.ToolID, &l.ToolName, &l.UserName, &l.BorrowedAt, &l.Method, &l.Status); err != nil {
+		if err := r.Scan(&l.ID, &l.JAN, &l.ToolID, &l.ToolName, &l.UserName, &l.BorrowedAt, &l.Method, &l.Status,
+			&l.UserID, &l.StudentNo, &l.RemindedAt); err != nil {
 			return l, err
 		}
 		t, err := parseStamp(l.BorrowedAt)
@@ -65,7 +69,9 @@ func (s *Store) loans(where string, args ...any) ([]Loan, error) {
 		l.Deadline = due.Deadline(t, isOff).Format(due.DateKey)
 		l.OverdueDays = overdueDays(t, now, isOff)
 		return l, nil
-	}, `SELECT l.id, l.jan, t.id, t.name, u.name, l.borrowed_at, l.method, i.status
+	}, `SELECT l.id, l.jan, t.id, t.name, u.name, l.borrowed_at, l.method, i.status,
+			u.id, COALESCE(u.student_no, ''),
+			COALESCE((SELECT MAX(sent_at) FROM reminders r WHERE r.loan_id = l.id), '')
 		FROM loans l
 		JOIN items i ON i.jan = l.jan
 		JOIN tools t ON t.id = i.tool_id

@@ -16,12 +16,18 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// Person is what this system takes from ccgateman: an ID and a name.
+// Person is what this system takes from ccgateman: an ID, a name and whether
+// they are a student.
 type Person struct {
 	CardID    string `json:"-"`
 	StudentNo string `json:"studentNo"`
 	Name      string `json:"name"`
+	Role      string `json:"-"`
 }
+
+// RoleFaculty is what ccgateman calls a teacher or other member of staff. Their
+// number is not a student number.
+const RoleFaculty = "教職員"
 
 // File is the path of ccgateman's database.
 type File string
@@ -39,7 +45,7 @@ func Locate(setting string, getenv func(string) string) File {
 
 // The newest registration comes first. ccgateman registers people per fiscal
 // year, and a past registration is enough to borrow.
-const selectPeople = `SELECT card_id, student_no, name FROM registered_users`
+const selectPeople = `SELECT card_id, student_no, name, role_name FROM registered_users`
 const newestFirst = ` ORDER BY fiscal_year DESC, updated_at DESC`
 
 // ByCard finds the newest holder of a card. The input is what the reader typed.
@@ -123,7 +129,7 @@ func (f File) query(q string, args ...any) ([]Person, error) {
 	var out []Person
 	for rows.Next() {
 		var p Person
-		if err := rows.Scan(&p.CardID, &p.StudentNo, &p.Name); err != nil {
+		if err := rows.Scan(&p.CardID, &p.StudentNo, &p.Name, &p.Role); err != nil {
 			return nil, fmt.Errorf("利用者DBを読めません: %w", err)
 		}
 		out = append(out, p)

@@ -46,6 +46,8 @@ type Settings struct {
 	DefaultBackupDir string      `json:"defaultBackupDir"`
 	UserDB           string      `json:"userDb"`      // chosen on the screen; "" = default
 	UserDBInUse      string      `json:"userDbInUse"` // the file that is read
+	MailSubject      string      `json:"mailSubject"` // text of the reminder mails
+	MailBody         string      `json:"mailBody"`
 }
 
 // guarded runs f if guard allows it, holding the lock.
@@ -331,12 +333,18 @@ func (a *App) Settings() (Settings, error) {
 			return Settings{}, err
 		}
 		inUse, err := a.userDB()
+		if err != nil {
+			return Settings{}, err
+		}
+		mail, err := a.mailTemplate()
 		return Settings{
 			Sheet:            sheet,
 			BackupDir:        dir,
 			DefaultBackupDir: a.defaultBackupDir(),
 			UserDB:           userDB,
 			UserDBInUse:      string(inUse),
+			MailSubject:      mail.Subject,
+			MailBody:         mail.Body,
 		}, err
 	})
 }

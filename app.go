@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"cctools/internal/auth"
+	"cctools/internal/reminder"
 	"cctools/internal/store"
 	"cctools/internal/userdb"
 	"cctools/internal/web"
@@ -46,6 +47,8 @@ type App struct {
 	admin       bool
 	undoLoan    int64
 	undoStatus  string
+	sending     bool             // reminder mails are on their way
+	mailApp     reminder.MailApp // nil means Outlook; tests have their own
 	webURL      string
 	webError    string
 	startError  string

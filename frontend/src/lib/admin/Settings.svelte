@@ -19,6 +19,15 @@
     ['marginLeft', '左の余白 mm'],
   ]
 
+  // What the reminder template can fill in.
+  const PLACEHOLDERS = [
+    ['{name}', '名前'],
+    ['{kougu}', '工具名'],
+    ['{kazu}', '個数'],
+    ['{kashidashi}', '貸出日'],
+    ['{kigen}', '期限'],
+  ]
+
   onMount(load)
 
   async function load() {
@@ -83,6 +92,18 @@
     }
   }
 
+  // Refreshes only the text, so unsaved edits in the other forms stay.
+  async function saveTemplate() {
+    try {
+      await api.SaveMailTemplate(settings.mailSubject, settings.mailBody)
+      const { mailSubject, mailBody } = await api.Settings()
+      settings = { ...settings, mailSubject, mailBody }
+      notify('督促メールのテンプレートを保存しました')
+    } catch (e) {
+      fail(e)
+    }
+  }
+
   async function publish() {
     try {
       const changed = await api.PublishNow()
@@ -105,6 +126,30 @@
       <button type="button" class="btn btn-outlined" on:click={chooseUserDB}>ファイルを選ぶ</button>
       <button class="btn btn-filled">保存</button>
     </div>
+  </form>
+
+  <form class="card space-y-3" on:submit|preventDefault={saveTemplate}>
+    <h3 class="text-lg font-bold">督促メールのテンプレート</h3>
+    <p class="text-m3-on-surface-variant">
+      このPCの従来版Outlookから、既定のアカウントで送ります（新しいOutlookでは送れません）。
+    </p>
+    <label class="flex flex-col gap-1">
+      <span class="text-sm font-bold">件名</span>
+      <input class="field" bind:value={settings.mailSubject} />
+    </label>
+    <label class="flex flex-col gap-1">
+      <span class="text-sm font-bold">本文</span>
+      <textarea class="field py-2" rows="8" bind:value={settings.mailBody}></textarea>
+    </label>
+    <p class="flex flex-wrap gap-x-4 text-sm">
+      {#each PLACEHOLDERS as [word, label]}
+        <span class="whitespace-nowrap"><code class="font-bold">{word}</code> {label}</span>
+      {/each}
+    </p>
+    <p class="text-sm text-m3-on-surface-variant">
+      工具の項目がある行は、工具ごとに繰り返します。件名に使えるのは名前だけです。空にして保存すると、元の文面に戻ります。
+    </p>
+    <button class="btn btn-filled">保存</button>
   </form>
 
   <section class="card space-y-3">

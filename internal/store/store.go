@@ -67,6 +67,11 @@ CREATE TABLE IF NOT EXISTS loans (
 	method      TEXT NOT NULL CHECK (method IN ('card','manual'))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS loans_open ON loans(jan) WHERE returned_at IS NULL;
+-- One row for each loan that a reminder mail named.
+CREATE TABLE IF NOT EXISTS reminders (
+	loan_id INTEGER NOT NULL REFERENCES loans(id),
+	sent_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS checks (
 	id           INTEGER PRIMARY KEY AUTOINCREMENT,
 	kind         TEXT NOT NULL CHECK (kind IN ('auto','shelf')),
