@@ -458,6 +458,25 @@ func (a *App) SaveLabels(codes []string, format string) (string, error) {
 	return "", errors.New("形式を選んでください")
 }
 
+// LabelPages lays the chosen units out on sticker sheets as SaveLabels does, as
+// one SVG per page for the screen to print.
+func (a *App) LabelPages(codes []string) ([]string, error) {
+	labels, sheet, err := a.labelsFor(codes)
+	if err != nil {
+		return nil, err
+	}
+	return label.SVG(labels, sheet)
+}
+
+// LabelListPages is the list of SaveLabelList, to print.
+func (a *App) LabelListPages(codes []string, percent int) ([]string, error) {
+	labels, _, err := a.labelsFor(slices.Sorted(slices.Values(codes))) // keeps each tool together
+	if err != nil {
+		return nil, err
+	}
+	return label.ListSVG(labels, float64(percent)/100)
+}
+
 // SaveLabelList writes the chosen units as a list on A4, the code and the name
 // under each barcode, at percent of the standard size. It returns the saved
 // place, or "" when the dialog was cancelled.

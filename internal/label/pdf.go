@@ -71,8 +71,14 @@ func (p *pdfPage) draw(d drawing, ox, oy float64) error {
 	return nil
 }
 
-// PDF lays the labels out on A4 sticker sheets.
-func PDF(w io.Writer, labels []Label, sheet Sheet) error {
+// canvas is a page the labels are put on: of a PDF, or an SVG one to print.
+type canvas interface {
+	frame(r rect)
+	draw(d drawing, ox, oy float64) error
+}
+
+// drawSheet puts the labels on sticker sheets, taking a page from next for each.
+func drawSheet(labels []Label, sheet Sheet, next func() canvas) error {
 	if len(labels) == 0 {
 		return errors.New("印刷するラベルがありません")
 	}
@@ -81,23 +87,40 @@ func PDF(w io.Writer, labels []Label, sheet Sheet) error {
 	}
 	perPage := sheet.Cols * sheet.Rows
 
-	var pages []*pdfPage
+	var p canvas
 	for i, l := range labels {
 		d, err := layout(l, sheet)
 		if err != nil {
 			return err
 		}
 		if i%perPage == 0 {
-			pages = append(pages, newPage())
+			p = next()
 		}
-		p := pages[len(pages)-1]
 		ox := sheet.MarginLeft + float64(i%perPage%sheet.Cols)*sheet.LabelWidth
 		oy := sheet.MarginTop + float64(i%perPage/sheet.Cols)*sheet.LabelHeight
 		if err := p.draw(d, ox, oy); err != nil {
 			return err
 		}
 	}
+	return nil
+}
+
+// pdfDocument writes the pages that fill draws.
+func pdfDocument(w io.Writer, fill func(next func() canvas) error) error {
+	var pages []*pdfPage
+	err := fill(func() canvas {
+		pages = append(pages, newPage())
+		return pages[len(pages)-1]
+	})
+	if err != nil {
+		return err
+	}
 	return writeDocument(w, pages)
+}
+
+// PDF lays the labels out on A4 sticker sheets.
+func PDF(w io.Writer, labels []Label, sheet Sheet) error {
+	return pdfDocument(w, func(next func() canvas) error { return drawSheet(labels, sheet, next) })
 }
 
 // writeDocument writes objects 1 (catalog), 2 (page list), then a page object

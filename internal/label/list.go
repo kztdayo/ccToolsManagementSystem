@@ -39,6 +39,11 @@ func listEntry(l Label, scale float64) (drawing, float64, float64, error) {
 // ListPDF writes the tools as a list to print on A4, as many per page as fit.
 // scale is the size of the barcodes, 1 being the standard size.
 func ListPDF(w io.Writer, labels []Label, scale float64) error {
+	return pdfDocument(w, func(next func() canvas) error { return drawList(labels, scale, next) })
+}
+
+// drawList puts the list on pages, taking one from next for each.
+func drawList(labels []Label, scale float64, next func() canvas) error {
 	if len(labels) == 0 {
 		return errors.New("印刷する工具を選んでください")
 	}
@@ -46,7 +51,7 @@ func ListPDF(w io.Writer, labels []Label, scale float64) error {
 		return errors.New("大きさは80%から200%の間にしてください")
 	}
 
-	var pages []*pdfPage
+	var p canvas
 	var cols, rows int
 	for i, l := range labels {
 		d, width, height, err := listEntry(l, scale)
@@ -59,9 +64,8 @@ func ListPDF(w io.Writer, labels []Label, scale float64) error {
 		}
 		n := i % (cols * rows)
 		if n == 0 {
-			pages = append(pages, newPage())
+			p = next()
 		}
-		p := pages[len(pages)-1]
 		left := (pageWidth - float64(cols)*(width+listGap) + listGap) / 2
 		ox := left + float64(n%cols)*(width+listGap)
 		oy := listMargin + float64(n/cols)*(height+listGap)
@@ -70,5 +74,5 @@ func ListPDF(w io.Writer, labels []Label, scale float64) error {
 			return err
 		}
 	}
-	return writeDocument(w, pages)
+	return nil
 }

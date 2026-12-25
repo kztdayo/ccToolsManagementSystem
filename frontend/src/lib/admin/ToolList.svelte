@@ -3,6 +3,7 @@
   import * as api from '../api'
   import { ask, fail, notify } from '../notice'
   import { toPNG } from '../photo'
+  import { printPages } from '../print'
   import { normalize, stateOf, STATES } from '../util'
 
   let items = []
@@ -75,6 +76,15 @@
     }
   }
 
+  // The chosen tools straight to the printer; pages is LabelPages or LabelListPages.
+  async function printOut(pages) {
+    try {
+      printPages(await pages)
+    } catch (e) {
+      fail(e)
+    }
+  }
+
   function show(item) {
     zoom = item
     picked = ''
@@ -130,6 +140,9 @@
   <span class="text-m3-on-surface-variant">{shown.length}件</span>
   <div class="ml-auto flex items-center gap-2">
     <span class="text-m3-on-surface-variant">選んだ {selected.length}件のラベル：</span>
+    <button class="btn btn-filled" disabled={!selected.length} on:click={() => printOut(api.LabelPages(selected))}>
+      印刷
+    </button>
     <button class="btn btn-tonal" disabled={!selected.length} on:click={() => print('pdf')}>PDFで保存</button>
     <button class="btn btn-tonal" disabled={!selected.length} on:click={() => print('png')}>PNGで保存</button>
   </div>
@@ -145,7 +158,15 @@
   <span class="text-sm text-m3-on-surface-variant">
     {percent >= 80 && percent <= 200 ? `バーコードの横幅 ${((37.29 * percent) / 100).toFixed(1)}mm` : '80〜200で指定してください'}
   </span>
-  <button class="btn btn-filled ml-auto" disabled={!selected.length}>選んだ {selected.length}件をPDFで保存</button>
+  <button
+    type="button"
+    class="btn btn-filled ml-auto"
+    disabled={!selected.length}
+    on:click={() => printOut(api.LabelListPages(selected, Math.round(percent)))}
+  >
+    選んだ {selected.length}件を印刷
+  </button>
+  <button class="btn btn-tonal" disabled={!selected.length}>PDFで保存</button>
 </form>
 
 <div class="card overflow-x-auto p-0">

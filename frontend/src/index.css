@@ -17,6 +17,36 @@
   }
 }
 
+/* The pages of lib/print.js: on paper only, each on one sheet at its own size. */
+#print-pages {
+  display: none;
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 0;
+  }
+  html:has(#print-pages),
+  body:has(> #print-pages) {
+    height: auto;
+    background: white;
+  }
+  body:has(> #print-pages) > :not(#print-pages) {
+    display: none !important;
+  }
+  #print-pages {
+    display: block;
+  }
+  #print-pages > svg {
+    display: block;
+    width: 210mm;
+    height: 297mm;
+  }
+  #print-pages > svg + svg {
+    break-before: page;
+  }
+}
+
 @layer components {
   .btn {
     @apply inline-flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 font-bold transition disabled:cursor-not-allowed disabled:opacity-40;
