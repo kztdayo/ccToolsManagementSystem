@@ -142,6 +142,7 @@ func (a *App) startWeb() {
 }
 
 func (a *App) domReady(ctx context.Context) {
+	protectWindow() // or a file dialog can close the program
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if os.Getenv("CCTOOLS_OPEN_WEB") == "1" && a.webURL != "" && !a.openedWeb {
