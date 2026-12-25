@@ -2,9 +2,11 @@ package app_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	. "cctools/internal/app"
+	"cctools/internal/store"
 )
 
 func TestTheMachiningFloorToolsAreImportedOnce(t *testing.T) {
@@ -35,6 +37,26 @@ func TestTheMachiningFloorToolsAreImportedOnce(t *testing.T) {
 		if tool.Total != 1 || tool.Available != 1 {
 			t.Errorf("%s: %d of %d in stock", tool.Name, tool.Available, tool.Total)
 		}
+	}
+
+	// Yellow means "projects and thesis students only" since the production list;
+	// what needs the safety course is lent to anyone who took it.
+	course := map[string]bool{"充電式インパクトドライバ": true, "充電式ドライバドリル": true,
+		"ジグソー": true, "ステップドリル・金工錐セット": true}
+	for _, tool := range tools {
+		d := tool.Details
+		if d.Tag == store.TagLimited {
+			t.Errorf("%s is marked as for projects only", tool.Name)
+		}
+		if course[tool.Name] {
+			delete(course, tool.Name)
+			if d.Tag != store.TagFree || !strings.Contains(d.Note, "安全講習") {
+				t.Errorf("%s: class %q, note %q", tool.Name, d.Tag, d.Note)
+			}
+		}
+	}
+	if len(course) != 0 {
+		t.Errorf("not imported: %v", course)
 	}
 
 	if pending, err = a.Floor1Pending(); err != nil || pending != 0 {

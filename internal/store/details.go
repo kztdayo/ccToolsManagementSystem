@@ -3,6 +3,15 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"strings"
+)
+
+// The lending classes of a tool, named by the colour of the mark on the screens.
+const (
+	TagFree    = "green"  // anyone may borrow it
+	TagLimited = "yellow" // only projects and thesis students
+	TagNoLoan  = "red"    // it stays in the center
+	TagAsk     = "blue"   // ask the staff first
 )
 
 // Details is what the tool list shows about a tool besides its name: the
@@ -20,10 +29,28 @@ type Details struct {
 	Note        string `json:"note"` // lending rule of this tool
 }
 
+// notice is what the borrower of a unit is told: what its class asks for, then
+// the rule of that tool. A tool that is not for loan is never borrowed, so its
+// class adds nothing here.
+func notice(tag, note string) string {
+	var parts []string
+	switch tag {
+	case TagLimited:
+		parts = append(parts, "プロジェクト・卒研者のみ。貸し出し願を確認してください")
+	case TagAsk:
+		parts = append(parts, "要相談。職員に確認してください")
+	}
+	if note != "" {
+		parts = append(parts, note)
+	}
+	return strings.Join(parts, "／")
+}
+
 // Seed is one tool for ImportTools.
 type Seed struct {
 	Name     string  `json:"name"`
 	Location string  `json:"location"`
+	Count    int     `json:"count,omitempty"` // units there are; 0 means one
 	Details  Details `json:"details"`
 }
 
@@ -93,7 +120,7 @@ func (s *Store) ImportTools(seeds []Seed) (int, error) {
 			}
 			err := find()
 			if errors.Is(err, sql.ErrNoRows) {
-				if _, err := addUnits(tx, seed.Name, 1, true); err != nil {
+				if _, err := addUnits(tx, seed.Name, max(seed.Count, 1), true); err != nil {
 					return err
 				}
 				added++

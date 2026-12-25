@@ -26,6 +26,8 @@
   let selected = []
   let locations = {}
   let pending = 0 // tools of the machining floor still to import
+  let centerPending = 0 // tools of the production list still to import
+  let importing = false // the pictures take a few seconds
   let selection = null // shelf or object marked on the map
   let chosen = '' // code of the unit last picked
   let open = '' // code of the unit whose window is open
@@ -69,7 +71,12 @@
 
   async function load() {
     try {
-      ;[items, tools, pending] = await Promise.all([api.Items(), api.Tools(), api.Floor1Pending()])
+      ;[items, tools, pending, centerPending] = await Promise.all([
+        api.Items(),
+        api.Tools(),
+        api.Floor1Pending(),
+        api.CenterPending(),
+      ])
       locations = Object.fromEntries(tools.map((t) => [t.id, t.location]))
       // A deleted unit must not stay chosen for printing.
       selected = selected.filter((jan) => items.some((i) => i.jan === jan))
@@ -122,6 +129,21 @@
     selected = selected.filter((jan) => !codes.includes(jan))
     notify(`${what}を削除しました`)
     await load()
+  }
+
+  async function importCenter() {
+    const question = `本番用の工具リスト（工具リスト.pdf）の ${centerPending}件を写真付きで取り込みます。\nまだない工具は登録してJANコードを付け、同じ名前の工具には分類と写真を付けます（今ある写真は変えません）。\n取り込みますか？`
+    if (!(await ask(question))) return
+    importing = true
+    try {
+      const added = await api.ImportCenter()
+      notify(`工具リストを取り込みました（新規 ${added}件）`)
+    } catch (e) {
+      fail(e)
+    } finally {
+      importing = false
+      await load()
+    }
   }
 
   async function importFloor() {
@@ -197,6 +219,15 @@
 </script>
 
 <svelte:window on:keydown={keys} />
+
+{#if centerPending}
+  <div class="card flex flex-wrap items-center gap-3 py-3">
+    <p>本番用の工具リスト（工具リスト.pdf）のうち <strong>{centerPending}件</strong> がまだ取り込まれていません。</p>
+    <button class="btn btn-filled ml-auto" disabled={importing} on:click={importCenter}>
+      {importing ? '取り込み中…' : '写真付きで取り込む'}
+    </button>
+  </div>
+{/if}
 
 {#if pending}
   <div class="card flex flex-wrap items-center gap-3 py-3">

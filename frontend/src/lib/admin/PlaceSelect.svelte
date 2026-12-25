@@ -4,7 +4,21 @@
   import { OBJECTS, SHELVES } from '../floor1'
 
   const others = OBJECTS.filter((o) => o.type !== 'door').map((o) => o.label)
-  const names = [...SHELVES.map((s) => s.name), ...others]
+  // Where the production list keeps its tools; these are not on the floor map.
+  const rooms = [
+    '保管庫・引き違いD',
+    '保管庫',
+    '工具棚',
+    '棚掛け工具',
+    '特殊工具保管庫',
+    '引き違いD横ストックハウス',
+    '倉庫',
+    'シャッター裏',
+    '工作エリア作業台',
+    'ドラフター横',
+    'その他',
+  ]
+  const names = [...SHELVES.map((s) => s.name), ...others, ...rooms]
 
   /** Records where a tool is kept. A shelf also puts it on that shelf of the map. */
   export async function savePlace(tool, place) {
@@ -25,6 +39,9 @@
   <option value="">未設定</option>
   <optgroup label="棚">
     {#each SHELVES as s}<option value={s.name}>{s.name}</option>{/each}
+  </optgroup>
+  <optgroup label="保管場所">
+    {#each rooms as name}<option value={name}>{name}</option>{/each}
   </optgroup>
   <optgroup label="作業台・機械">
     {#each others as name}<option value={name}>{name}</option>{/each}

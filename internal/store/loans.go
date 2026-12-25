@@ -111,7 +111,9 @@ func (s *Store) Borrow(codes []string, userID int64, method string) error {
 		for _, code := range codes {
 			// The status condition also rejects a code listed twice.
 			res, err := tx.Exec(`UPDATE items SET status = ? WHERE status = ?
-				AND jan IN (SELECT jan FROM live_items WHERE jan = ?)`, StatusLoaned, StatusStock, code)
+				AND jan IN (SELECT jan FROM live_items WHERE jan = ?)
+				AND tool_id NOT IN (SELECT tool_id FROM tool_details WHERE tag = ?)`,
+				StatusLoaned, StatusStock, code, TagNoLoan)
 			if err != nil {
 				return err
 			}

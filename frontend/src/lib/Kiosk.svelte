@@ -247,6 +247,10 @@
                   <span class="ml-2 text-sm text-m3-on-surface-variant">
                     {item.hasCode ? item.jan : 'コードなし'}
                   </span>
+                  {#if item.notice}
+                    <span class="mt-1 block rounded-lg bg-m3-warning-container px-2 py-1 text-sm
+                      font-bold text-m3-on-warning-container">{item.notice}</span>
+                  {/if}
                 </span>
                 <button class="btn btn-outlined" on:click={() => remove(item.jan)}>外す</button>
               </li>

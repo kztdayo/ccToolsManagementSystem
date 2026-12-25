@@ -30,6 +30,8 @@ type Item struct {
 	OverdueDays int    `json:"overdueDays"`
 	OpenLoan    bool   `json:"openLoan"` // someone still has it
 	Photo       string `json:"photo"`    // address of the picture, set by the app
+	Tag         string `json:"tag"`      // lending class of its tool
+	Notice      string `json:"notice"`   // what the borrower is told first
 }
 
 // Tool is a kind of tool with its unit counts.
@@ -55,6 +57,7 @@ type PublicTool struct {
 	Name      string `json:"name"`
 	Available int    `json:"available"`
 	Total     int    `json:"total"`
+	NoLoan    bool   `json:"noLoan,omitempty"` // it stays in the center
 }
 
 // AddTool registers count units. Units of an existing name continue its numbering.
@@ -159,9 +162,12 @@ func (s *Store) items(where string, args ...any) ([]Item, error) {
 	return queryAll(s, func(r *sql.Rows) (Item, error) {
 		var it Item
 		var borrowed sql.NullString
-		if err := r.Scan(&it.JAN, &it.ToolID, &it.Name, &it.Location, &it.HasCode, &it.Status, &borrowed); err != nil {
+		var note string
+		if err := r.Scan(&it.JAN, &it.ToolID, &it.Name, &it.Location, &it.HasCode, &it.Status, &borrowed,
+			&it.Tag, &note); err != nil {
 			return it, err
 		}
+		it.Notice = notice(it.Tag, note)
 		it.OpenLoan = borrowed.Valid
 		if it.Status == StatusLoaned && borrowed.Valid {
 			t, err := parseStamp(borrowed.String)
@@ -171,9 +177,11 @@ func (s *Store) items(where string, args ...any) ([]Item, error) {
 			it.OverdueDays = overdueDays(t, now, isOff)
 		}
 		return it, nil
-	}, `SELECT i.jan, i.tool_id, t.name, t.location, t.has_code, i.status, l.borrowed_at
+	}, `SELECT i.jan, i.tool_id, t.name, t.location, t.has_code, i.status, l.borrowed_at,
+			COALESCE(d.tag, ''), COALESCE(d.note, '')
 		FROM live_items i
 		JOIN tools t ON t.id = i.tool_id
+		LEFT JOIN tool_details d ON d.tool_id = t.id
 		LEFT JOIN loans l ON l.jan = i.jan AND l.returned_at IS NULL
 		`+where+` ORDER BY i.jan`, args...)
 }
@@ -197,7 +205,7 @@ func (s *Store) PickStock(toolID int64, exclude []string) (Item, error) {
 		return Item{}, err
 	}
 	for _, it := range list {
-		if !slices.Contains(exclude, it.JAN) {
+		if it.Tag != TagNoLoan && !slices.Contains(exclude, it.JAN) {
 			return it, nil
 		}
 	}
@@ -280,6 +288,13 @@ func (s *Store) CodelessTools() ([]CodelessTool, error) {
 				c.Loans = append(c.Loans, l)
 			}
 		}
+		// What stays in the center is listed only while some of it is still out.
+		if t.Details.Tag == TagNoLoan {
+			if len(c.Loans) == 0 {
+				continue
+			}
+			c.Tool.Available = 0
+		}
 		out = append(out, c)
 	}
 	return out, nil
@@ -289,9 +304,13 @@ func (s *Store) CodelessTools() ([]CodelessTool, error) {
 // people and no check results.
 func (s *Store) PublicStatus() ([]PublicTool, error) {
 	return queryAll(s, func(r *sql.Rows) (p PublicTool, err error) {
-		err = r.Scan(&p.Name, &p.Available, &p.Total)
+		err = r.Scan(&p.Name, &p.Available, &p.Total, &p.NoLoan)
+		if p.NoLoan {
+			p.Available = 0
+		}
 		return
-	}, `SELECT t.name, SUM(i.status = 'stock'), COUNT(*)
+	}, `SELECT t.name, SUM(i.status = 'stock'), COUNT(*), COALESCE(d.tag, '') = ?
 		FROM live_items i JOIN tools t ON t.id = i.tool_id
-		GROUP BY t.id ORDER BY t.name`)
+		LEFT JOIN tool_details d ON d.tool_id = t.id
+		GROUP BY t.id ORDER BY t.name`, TagNoLoan)
 }

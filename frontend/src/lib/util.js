@@ -28,11 +28,15 @@ export function daysSince(value, now = new Date()) {
 
 export const STATES = {
   stock: { label: '貸出可能', cls: 'bg-m3-success-container text-m3-on-success-container' },
+  inside: { label: '貸出不可', cls: 'bg-m3-warning-container text-m3-on-warning-container' },
   loaned: { label: '貸出中', cls: 'bg-m3-primary-container text-m3-on-primary-container' },
   overdue: { label: '期限超過', cls: 'bg-m3-error text-m3-on-error' },
   repair: { label: '修理中', cls: 'bg-m3-warning-container text-m3-on-warning-container' },
   lost: { label: '紛失', cls: 'bg-m3-surface-container-high text-m3-on-surface' },
 }
 
-export const stateOf = (item) =>
-  item.status === 'loaned' && item.overdueDays > 0 ? 'overdue' : item.status
+// A unit on the shelf whose tool is not for loan is shown as that.
+export const stateOf = (item) => {
+  if (item.status === 'loaned' && item.overdueDays > 0) return 'overdue'
+  return item.status === 'stock' && item.tag === 'red' ? 'inside' : item.status
+}

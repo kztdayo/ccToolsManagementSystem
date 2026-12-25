@@ -31,6 +31,10 @@ func unavailable(it Item) ScanResult {
 	return blocked(it.Name + " は紛失として登録されています。職員に知らせてください")
 }
 
+func notForLoan(it Item) ScanResult {
+	return blocked(it.Name + " は貸出不可です。クリエイトセンター内で使ってください")
+}
+
 func unregistered(code string) ScanResult {
 	if jan.IsToolCode(code) {
 		return unknown("登録されていない工具コードです")
@@ -74,6 +78,9 @@ func (s *Store) ScanIdle(input string) (ScanResult, error) {
 	if it.Status != StatusStock {
 		return unavailable(it), nil
 	}
+	if it.Tag == TagNoLoan {
+		return notForLoan(it), nil
+	}
 	return ScanResult{Kind: ScanBorrowable, Item: &it}, nil
 }
 
@@ -87,6 +94,9 @@ func (s *Store) ScanBorrow(input string) (ScanResult, error) {
 	if found {
 		switch it.Status {
 		case StatusStock:
+			if it.Tag == TagNoLoan {
+				return notForLoan(it), nil
+			}
 			return ScanResult{Kind: ScanBorrowable, Item: &it}, nil
 		case StatusLoaned:
 			return blocked(it.Name + " は貸出中です。返却は、この貸出を確定するか中止してから読んでください"), nil

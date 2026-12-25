@@ -47,7 +47,11 @@
     count.className = tool.available > 0 ? 'count' : 'count empty'
     const n = document.createElement('b')
     n.textContent = tool.available
-    count.append(tool.available > 0 ? '貸出可能 ' : 'すべて貸出中など ', n, ` / ${tool.total}個`)
+    if (tool.noLoan) {
+      count.append('貸出不可（センター内で利用）')
+    } else {
+      count.append(tool.available > 0 ? '貸出可能 ' : 'すべて貸出中など ', n, ` / ${tool.total}個`)
+    }
     li.append(name, count)
     return li
   }
