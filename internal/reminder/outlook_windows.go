@@ -66,19 +66,19 @@ func (o Outlook) Open() (Session, error) {
 	return s, nil
 }
 
-// object is as much of a COM object as sending uses.
-type object interface {
-	get(name string, args ...any) (any, error)
-	put(name string, value any) error
-	call(name string, args ...any) (any, error)
-	release()
+// Object is as much of a COM object as sending uses.
+type Object interface {
+	Get(name string, args ...any) (any, error)
+	Put(name string, value any) error
+	Call(name string, args ...any) (any, error)
+	Release()
 }
 
-func asObject(value any, err error) (object, error) {
+func asObject(value any, err error) (Object, error) {
 	if err != nil {
 		return nil, err
 	}
-	o, ok := value.(object)
+	o, ok := value.(Object)
 	if !ok {
 		return nil, fmt.Errorf("Outlookから思わぬ値が返りました: %T", value)
 	}
@@ -86,12 +86,12 @@ func asObject(value any, err error) (object, error) {
 }
 
 type outlookSession struct {
-	app, namespace object
+	app, namespace Object
 	leave          func()
 }
 
 // newOutlookSession takes over app and releases it, at the latest on Close.
-func newOutlookSession(app object) (*outlookSession, error) {
+func newOutlookSession(app Object) (*outlookSession, error) {
 	s := &outlookSession{app: app, leave: func() {}}
 	if err := s.start(); err != nil {
 		s.Close()
@@ -101,51 +101,51 @@ func newOutlookSession(app object) (*outlookSession, error) {
 }
 
 func (s *outlookSession) start() (err error) {
-	if s.namespace, err = asObject(s.app.call("GetNamespace", "MAPI")); err != nil {
+	if s.namespace, err = asObject(s.app.Call("GetNamespace", "MAPI")); err != nil {
 		return err
 	}
 	// An Outlook started for us closes again when we let go of it, and the mail
 	// would wait in the outbox. With a window it stays until the mail has gone.
-	explorers, err := asObject(s.app.get("Explorers"))
+	explorers, err := asObject(s.app.Get("Explorers"))
 	if err != nil {
 		return err
 	}
-	defer explorers.release()
-	windows, err := explorers.get("Count")
+	defer explorers.Release()
+	windows, err := explorers.Get("Count")
 	if err != nil || windows != int32(0) {
 		return err
 	}
-	inbox, err := asObject(s.namespace.call("GetDefaultFolder", olFolderInbox))
+	inbox, err := asObject(s.namespace.Call("GetDefaultFolder", olFolderInbox))
 	if err != nil {
 		return err
 	}
-	defer inbox.release()
-	_, err = inbox.call("Display")
+	defer inbox.Release()
+	_, err = inbox.Call("Display")
 	return err
 }
 
 // Send hands the mail to Outlook, which sends it from its default account.
 func (s *outlookSession) Send(m Message) error {
-	item, err := asObject(s.app.call("CreateItem", olMailItem))
+	item, err := asObject(s.app.Call("CreateItem", olMailItem))
 	if err != nil {
 		return err
 	}
-	defer item.release()
+	defer item.Release()
 	body := strings.ReplaceAll(m.Body, "\n", "\r\n")
 	for _, field := range [][2]string{{"To", m.To}, {"Subject", m.Subject}, {"Body", body}} {
-		if err := item.put(field[0], field[1]); err != nil {
+		if err := item.Put(field[0], field[1]); err != nil {
 			return err
 		}
 	}
-	_, err = item.call("Send")
+	_, err = item.Call("Send")
 	return err
 }
 
 func (s *outlookSession) Close() {
 	if s.namespace != nil {
-		s.namespace.release()
+		s.namespace.Release()
 	}
-	s.app.release()
+	s.app.Release()
 	s.leave()
 }
 
@@ -168,7 +168,7 @@ func enterCOM() (leave func(), err error) {
 
 type comObject struct{ dispatch *ole.IDispatch }
 
-func createObject(program string) (object, error) {
+func createObject(program string) (Object, error) {
 	unknown, err := oleutil.CreateObject(program)
 	if err != nil {
 		return nil, err
@@ -181,20 +181,20 @@ func createObject(program string) (object, error) {
 	return comObject{dispatch}, nil
 }
 
-func (o comObject) get(name string, args ...any) (any, error) {
+func (o comObject) Get(name string, args ...any) (any, error) {
 	return result(oleutil.GetProperty(o.dispatch, name, args...))
 }
 
-func (o comObject) call(name string, args ...any) (any, error) {
+func (o comObject) Call(name string, args ...any) (any, error) {
 	return result(oleutil.CallMethod(o.dispatch, name, args...))
 }
 
-func (o comObject) put(name string, value any) error {
+func (o comObject) Put(name string, value any) error {
 	_, err := result(oleutil.PutProperty(o.dispatch, name, value))
 	return err
 }
 
-func (o comObject) release() { o.dispatch.Release() }
+func (o comObject) Release() { o.dispatch.Release() }
 
 // result turns what COM returned into Go. An object keeps the reference that
 // came with it.
