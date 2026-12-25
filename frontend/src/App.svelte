@@ -45,12 +45,13 @@
     state = await api.State()
   }
 
-  // Leaving the guarded screens locks them again.
+  // Leaving the guarded screens locks them again. The admin screen asks for the
+  // password even from the loan list, so that its warning is always shown.
   async function select(id) {
     if (!guarded.includes(id)) {
       await api.CloseAdmin()
       view = id
-    } else if (guarded.includes(view)) {
+    } else if (view === id || (id !== 'admin' && guarded.includes(view))) {
       view = id
     } else {
       wanted = id
@@ -100,7 +101,27 @@
     </div>
   </div>
   {#if wanted}
-    <PinDialog title="職員用のパスワードを入力してください" submit={openStaff} cancellable on:cancel={() => (wanted = null)} />
+    <PinDialog title="職員用のパスワードを入力してください" submit={openStaff} cancellable on:cancel={() => (wanted = null)}>
+      {#if wanted === 'admin'}
+        <div class="mb-3 rounded-xl border-2 border-m3-error p-3 text-left text-m3-error">
+          <p class="text-center text-xl font-bold">管理メニュー</p>
+          <!-- Each half stays whole, so a line never breaks inside a word. -->
+          <p class="mt-2 text-lg font-bold">
+            <span class="inline-block">【重要】システムの管理者及びリーダーに</span><span class="inline-block">了承を得て操作を行ってください。</span>
+          </p>
+          <p class="mt-3 font-bold">このメニューでできること</p>
+          <ul class="list-disc pl-6 text-sm">
+            <li>すべての貸出記録をCSVで保存する</li>
+            <li>利用者DB（ccgateman）の場所を指定する</li>
+            <li>督促メールの件名と本文を変える</li>
+            <li>Webページを今すぐ反映する、ブラウザで開く</li>
+            <li>毎日のバックアップ先を指定する</li>
+            <li>ラベル用紙（A4）の寸法を変える</li>
+            <li>パスワードを変える</li>
+          </ul>
+        </div>
+      {/if}
+    </PinDialog>
   {/if}
 {/if}
 

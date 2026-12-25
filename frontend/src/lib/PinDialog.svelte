@@ -50,7 +50,8 @@
 
 <!-- !mt-0: a screen that spaces its parts apart would push this overlay down. -->
 <div class="fixed inset-0 z-30 !mt-0 grid place-items-center bg-black/40 p-4">
-  <div class="card w-full max-w-lg text-center" role="dialog" aria-modal="true">
+  <div class="card max-h-full w-full max-w-lg overflow-auto text-center" role="dialog" aria-modal="true">
+    <slot />
     <h2 class="mb-4 text-lg font-bold">{confirm && first ? 'もう一度入力してください' : title}</h2>
     {#if message}
       <p class="mb-4 max-h-48 overflow-y-auto whitespace-pre-line text-left">{message}</p>
