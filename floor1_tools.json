@@ -1,0 +1,290 @@
+[
+  {
+    "name": "充電式インパクトドライバ",
+    "location": "木工電動工具棚 A-1",
+    "details": {
+      "code": "CC-WD-001",
+      "regNo": "T-001",
+      "model": "Makita TD173DRGX",
+      "category": "電動工具",
+      "shelf": "A-1",
+      "tier": 2,
+      "tag": "yellow",
+      "description": "木工・組立のねじ締め作業に使用。バッテリー2本・充電器付属（ケース収納）。",
+      "aliases": "インパクト、電動ドライバー、まきた、makita、ねじ締め",
+      "note": "安全講習修了証の提示が必要。"
+    }
+  },
+  {
+    "name": "充電式ドライバドリル",
+    "location": "木工電動工具棚 A-1",
+    "details": {
+      "code": "CC-WD-002",
+      "regNo": "T-002",
+      "model": "Makita DF486D",
+      "category": "電動工具",
+      "shelf": "A-1",
+      "tier": 3,
+      "tag": "yellow",
+      "description": "木材・薄板金属の下穴あけ用。チャック径1.5〜13mm対応。",
+      "aliases": "ドリル、穴あけ、でんどうどりる",
+      "note": "使用後はチャックの切粉を清掃すること。"
+    }
+  },
+  {
+    "name": "丸ノコ（165mm）",
+    "location": "木工電動工具棚 A-1",
+    "details": {
+      "code": "CC-WD-003",
+      "regNo": "T-003",
+      "model": "HiKOKI C6MBYA2",
+      "category": "電動工具",
+      "shelf": "A-1",
+      "tier": 1,
+      "tag": "red",
+      "description": "合板・角材の直線切断用。館内木工ブース専用、集じん機接続推奨。",
+      "aliases": "まるのこ、電動ノコギリ、サーキュラーソー",
+      "note": "館内専用・安全講習必須・保護メガネ着用。"
+    }
+  },
+  {
+    "name": "オービタルサンダー",
+    "location": "木工電動工具棚 A-1",
+    "details": {
+      "code": "CC-WD-004",
+      "regNo": "T-004",
+      "model": "BOSCH GSS 23AE/MF",
+      "category": "電動工具",
+      "shelf": "A-1",
+      "tier": 4,
+      "tag": "green",
+      "description": "木工表面の仕上げ研磨に使用。ペーパー #120 / #240 同梱。",
+      "aliases": "サンダー、やすり、研磨機",
+      "note": "ダストボックスを空にして返却。"
+    }
+  },
+  {
+    "name": "ジグソー",
+    "location": "木工電動工具棚 A-1",
+    "details": {
+      "code": "CC-WD-005",
+      "regNo": "T-005",
+      "model": "Makita 4329",
+      "category": "電動工具",
+      "shelf": "A-1",
+      "tier": 5,
+      "tag": "yellow",
+      "description": "曲線切断やくり抜き加工用。木工用・アルミ用ブレード付属。",
+      "aliases": "じぐそー、曲線切り、糸ノコ",
+      "note": "安全講習必須。ブレード破損時は報告。"
+    }
+  },
+  {
+    "name": "F型クランプセット（300mm×4本）",
+    "location": "木工手工具・クランプ棚 A-2",
+    "details": {
+      "code": "CC-WD-006",
+      "regNo": "T-006",
+      "model": "SK11 SHC-300",
+      "category": "手工具",
+      "shelf": "A-2",
+      "tier": 2,
+      "tag": "green",
+      "description": "接着圧着・切断時の部材固定用。当て木併用で傷防止。",
+      "aliases": "クランプ、万力、固定具、はたがね",
+      "note": "本数（4本）を確認して返却。"
+    }
+  },
+  {
+    "name": "両刃のこぎり（240mm）",
+    "location": "木工手工具・クランプ棚 A-2",
+    "details": {
+      "code": "CC-WD-007",
+      "regNo": "T-007",
+      "model": "ゼットソー H-240",
+      "category": "手工具",
+      "shelf": "A-2",
+      "tier": 3,
+      "tag": "green",
+      "description": "縦挽き・横挽き兼用。精密な手動切断に最適。",
+      "aliases": "ノコギリ、のこぎり、手ノコ",
+      "note": "刃カバーを装着して収納すること。"
+    }
+  },
+  {
+    "name": "トリマー（6mm軸）",
+    "location": "木工手工具・クランプ棚 A-2",
+    "details": {
+      "code": "CC-WD-008",
+      "regNo": "T-008",
+      "model": "Makita RT50DZ",
+      "category": "電動工具",
+      "shelf": "A-2",
+      "tier": 1,
+      "tag": "red",
+      "description": "面取り・溝掘り加工用。ストレートビットおよびボーズ面ビット点検中。",
+      "aliases": "とりまー、ルーター、面取り",
+      "note": "点検完了まで貸出停止中。"
+    }
+  },
+  {
+    "name": "ディスクグラインダー（100mm）",
+    "location": "金工電動工具棚 B-1",
+    "details": {
+      "code": "CC-MT-001",
+      "regNo": "T-009",
+      "model": "Makita GA4031",
+      "category": "電動工具",
+      "shelf": "B-1",
+      "tier": 1,
+      "tag": "red",
+      "description": "金属バリ取り・錆落とし・薄板切断用。防じんマスク・フェイスシールド併用。",
+      "aliases": "サンダー、グラインダー、ベビーサンダー、金属切断",
+      "note": "館内金工エリア専用。火花飛散に注意。"
+    }
+  },
+  {
+    "name": "ステップドリル・金工錐セット",
+    "location": "金工電動工具棚 B-1",
+    "details": {
+      "code": "CC-MT-002",
+      "regNo": "T-010",
+      "model": "TRUSCO TSD-422",
+      "category": "切削工具",
+      "shelf": "B-1",
+      "tier": 3,
+      "tag": "yellow",
+      "description": "アルミ・鉄板の大径穴あけ(4〜22mm)と下穴ドリル刃のセット。",
+      "aliases": "タケノコドリル、鉄工ドリル、錐、きり",
+      "note": "切削油を併用して焼き付きを防ぐ。"
+    }
+  },
+  {
+    "name": "ハンドリベッター",
+    "location": "金工電動工具棚 B-1",
+    "details": {
+      "code": "CC-MT-003",
+      "regNo": "T-011",
+      "model": "LOBSTER HR-002D",
+      "category": "手工具",
+      "shelf": "B-1",
+      "tier": 2,
+      "tag": "green",
+      "description": "アルミブラインドリベット締結用。2.4〜4.8mmノーズピース付。",
+      "aliases": "リベッター、りべっと、板金",
+      "note": "リベット芯は専用缶へ廃棄。"
+    }
+  },
+  {
+    "name": "保護メガネ・防音イヤーマフ組",
+    "location": "溶接・安全保護具棚 B-2",
+    "details": {
+      "code": "CC-MT-004",
+      "regNo": "T-012",
+      "model": "3M SECUREFIT-KIT",
+      "category": "安全保護具",
+      "shelf": "B-2",
+      "tier": 2,
+      "tag": "green",
+      "description": "加工機・グラインダー作業時の眼・聴覚保護セット（除菌済み）。",
+      "aliases": "ゴーグル、保護眼鏡、耳当て、安全具",
+      "note": "使用後は除菌シートで拭き取り。"
+    }
+  },
+  {
+    "name": "自動遮光溶接面",
+    "location": "溶接・安全保護具棚 B-2",
+    "details": {
+      "code": "CC-MT-005",
+      "regNo": "T-013",
+      "model": "SUZUKID P-772",
+      "category": "安全保護具",
+      "shelf": "B-2",
+      "tier": 1,
+      "tag": "red",
+      "description": "アーク・TIG・半自動溶接対応。遮光度調整ダイヤル付き。",
+      "aliases": "溶接面、遮光面、ようせつ",
+      "note": "館内専用・溶接講習修了者のみ。"
+    }
+  },
+  {
+    "name": "ソケットレンチセット（40点）",
+    "location": "一般手工具ラック C-1",
+    "details": {
+      "code": "CC-HN-001",
+      "regNo": "T-014",
+      "model": "TONE 750MS",
+      "category": "手工具",
+      "shelf": "C-1",
+      "tier": 3,
+      "tag": "green",
+      "description": "6.35/9.5mm角ラチェットハンドル、ミリソケット(5.5〜24mm)、エクステンション一式。",
+      "aliases": "ラチェット、レンチ、ボックスレンチ、ソケット、TONE",
+      "note": "欠品がないかトレー刻印を確認。"
+    }
+  },
+  {
+    "name": "六角棒レンチセット（ボールポイント）",
+    "location": "一般手工具ラック C-1",
+    "details": {
+      "code": "CC-HN-002",
+      "regNo": "T-015",
+      "model": "PB SWISS TOOLS 212LH-10",
+      "category": "手工具",
+      "shelf": "C-1",
+      "tier": 4,
+      "tag": "green",
+      "description": "1.5〜10mmロングタイプ。斜め差し可能なボールポイント仕様。",
+      "aliases": "六角レンチ、アーレンキー、ヘックス、6角",
+      "note": "9本すべてホルダーに戻して返却。"
+    }
+  },
+  {
+    "name": "モンキーレンチ・プライヤー組",
+    "location": "一般手工具ラック C-1",
+    "details": {
+      "code": "CC-HN-003",
+      "regNo": "T-016",
+      "model": "ENGINEER / LOBSTER KIT",
+      "category": "手工具",
+      "shelf": "C-1",
+      "tier": 2,
+      "tag": "green",
+      "description": "モンキー(250mm)、ラジオペンチ、ニッパー、ウォーターポンププライヤーの汎用セット。",
+      "aliases": "ペンチ、ニッパー、もんきー、プライヤ",
+      "note": "樹脂専用以外の刃こぼれに注意。"
+    }
+  },
+  {
+    "name": "デジタルノギス（150mm）",
+    "location": "精密測定・墨出し棚 C-2",
+    "details": {
+      "code": "CC-MS-001",
+      "regNo": "T-017",
+      "model": "Mitutoyo CD-15AX",
+      "category": "測定器",
+      "shelf": "C-2",
+      "tier": 3,
+      "tag": "blue",
+      "description": "分解能0.01mm。外径・内径・段差・深さ測定に対応（校正済み、落下厳禁）。",
+      "aliases": "のぎす、キャリパー、ミツトヨ、寸法測定、(150mm)",
+      "note": "精密測定器のため要相談・館内利用推奨。"
+    }
+  },
+  {
+    "name": "レーザー距離計",
+    "location": "精密測定・墨出し棚 C-2",
+    "details": {
+      "code": "CC-MS-002",
+      "regNo": "T-018",
+      "model": "BOSCH GLM 50-23G",
+      "category": "測定器",
+      "shelf": "C-2",
+      "tier": 2,
+      "tag": "green",
+      "description": "最大50m計測のグリーンレーザー距離計。面積・体積・傾斜角算出に対応。",
+      "aliases": "距離計、メジャー、れーざー",
+      "note": "レーザー光を人の目に向けないこと。"
+    }
+  }
+]

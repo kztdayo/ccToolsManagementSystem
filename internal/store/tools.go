@@ -34,13 +34,14 @@ type Item struct {
 
 // Tool is a kind of tool with its unit counts.
 type Tool struct {
-	ID        int64  `json:"id"`
-	Name      string `json:"name"`
-	Location  string `json:"location"`
-	Photo     string `json:"photo"`
-	HasCode   bool   `json:"hasCode"`
-	Total     int    `json:"total"`
-	Available int    `json:"available"`
+	ID        int64   `json:"id"`
+	Name      string  `json:"name"`
+	Location  string  `json:"location"`
+	Photo     string  `json:"photo"`
+	HasCode   bool    `json:"hasCode"`
+	Total     int     `json:"total"`
+	Available int     `json:"available"`
+	Details   Details `json:"details"`
 }
 
 // CodelessTool is a tool that carries no label, with its open loans.
@@ -66,44 +67,50 @@ func (s *Store) AddTool(name string, count int, hasCode bool) ([]string, error) 
 		return nil, errors.New("個数は1〜200で入力してください")
 	}
 	var codes []string
-	err := s.inTx(func(tx *sql.Tx) error {
-		var id int64
-		var had bool
-		err := tx.QueryRow(`SELECT id, has_code FROM tools WHERE name = ?`, name).Scan(&id, &had)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-			res, err := tx.Exec(`INSERT INTO tools (name, has_code) VALUES (?, ?)`, name, hasCode)
-			if err != nil {
-				return err
-			}
-			if id, err = res.LastInsertId(); err != nil {
-				return err
-			}
-		case err != nil:
-			return err
-		case had != hasCode:
-			return errors.New("同じ名前の工具が、コードの有無が違う形で登録されています。別の名前にしてください")
-		}
-
-		var last int
-		if err := tx.QueryRow(`SELECT COALESCE(MAX(unit_no), 0) FROM items WHERE tool_id = ?`, id).Scan(&last); err != nil {
-			return err
-		}
-		for unit := last + 1; unit <= last+count; unit++ {
-			code, err := jan.Build(int(id), unit)
-			if err != nil {
-				return err
-			}
-			if _, err := tx.Exec(`INSERT INTO items (jan, tool_id, unit_no, status) VALUES (?, ?, ?, ?)`,
-				code, id, unit, StatusStock); err != nil {
-				return err
-			}
-			codes = append(codes, code)
-		}
-		return nil
+	err := s.inTx(func(tx *sql.Tx) (err error) {
+		codes, err = addUnits(tx, name, count, hasCode)
+		return
 	})
 	if err != nil {
 		return nil, err
+	}
+	return codes, nil
+}
+
+func addUnits(tx *sql.Tx, name string, count int, hasCode bool) ([]string, error) {
+	var id int64
+	var had bool
+	err := tx.QueryRow(`SELECT id, has_code FROM tools WHERE name = ?`, name).Scan(&id, &had)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		res, err := tx.Exec(`INSERT INTO tools (name, has_code) VALUES (?, ?)`, name, hasCode)
+		if err != nil {
+			return nil, err
+		}
+		if id, err = res.LastInsertId(); err != nil {
+			return nil, err
+		}
+	case err != nil:
+		return nil, err
+	case had != hasCode:
+		return nil, errors.New("同じ名前の工具が、コードの有無が違う形で登録されています。別の名前にしてください")
+	}
+
+	var last int
+	if err := tx.QueryRow(`SELECT COALESCE(MAX(unit_no), 0) FROM items WHERE tool_id = ?`, id).Scan(&last); err != nil {
+		return nil, err
+	}
+	var codes []string
+	for unit := last + 1; unit <= last+count; unit++ {
+		code, err := jan.Build(int(id), unit)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(`INSERT INTO items (jan, tool_id, unit_no, status) VALUES (?, ?, ?, ?)`,
+			code, id, unit, StatusStock); err != nil {
+			return nil, err
+		}
+		codes = append(codes, code)
 	}
 	return codes, nil
 }
@@ -117,11 +124,20 @@ func (s *Store) SetToolLocation(toolID int64, location string) error {
 // Tools lists every tool kind.
 func (s *Store) Tools() ([]Tool, error) {
 	return queryAll(s, func(r *sql.Rows) (t Tool, err error) {
-		err = r.Scan(&t.ID, &t.Name, &t.Location, &t.HasCode, &t.Total, &t.Available)
+		d := &t.Details
+		err = r.Scan(&t.ID, &t.Name, &t.Location, &t.HasCode, &t.Total, &t.Available,
+			&d.Code, &d.RegNo, &d.Model, &d.Category, &d.Shelf, &d.Tier, &d.Tag,
+			&d.Description, &d.Aliases, &d.Note)
 		return
 	}, `SELECT t.id, t.name, t.location, t.has_code,
-			COUNT(i.jan), COALESCE(SUM(i.status = 'stock'), 0)
-		FROM tools t LEFT JOIN items i ON i.tool_id = t.id
+			COUNT(i.jan), COALESCE(SUM(i.status = 'stock'), 0),
+			COALESCE(d.code, ''), COALESCE(d.reg_no, ''), COALESCE(d.model, ''),
+			COALESCE(d.category, ''), COALESCE(d.shelf, ''), COALESCE(d.tier, 0),
+			COALESCE(d.tag, ''), COALESCE(d.description, ''), COALESCE(d.aliases, ''),
+			COALESCE(d.note, '')
+		FROM tools t
+		LEFT JOIN items i ON i.tool_id = t.id
+		LEFT JOIN tool_details d ON d.tool_id = t.id
 		GROUP BY t.id ORDER BY t.name`)
 }
 

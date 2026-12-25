@@ -14,7 +14,7 @@
 
   // The staff screens of the first screen.
   const staff = [
-    { id: 'tools', label: '工具リスト', component: ToolList },
+    { id: 'tools', label: '工具リスト', component: ToolList, wide: true },
     { id: 'new', label: '新規工具追加', component: NewTool },
     { id: 'check', label: '朝夕の確認', component: CheckBoard },
     { id: 'loans', label: '貸出リスト', component: LoanList },
@@ -91,7 +91,7 @@
         <Admin {state} on:close={() => select('kiosk').catch(fail)} />
       {:else}
         <main class="h-full overflow-auto p-6">
-          <div class="mx-auto max-w-5xl space-y-5">
+          <div class="mx-auto space-y-5 {current.wide ? 'max-w-[1600px]' : 'max-w-5xl'}">
             <h2 class="text-2xl font-bold">{current.label}</h2>
             <svelte:component this={current.component} />
           </div>

@@ -22,6 +22,20 @@ CREATE TABLE IF NOT EXISTS tools (
 	photo    TEXT NOT NULL DEFAULT '', -- not used: pictures are files named by code
 	has_code INTEGER NOT NULL DEFAULT 1
 );
+-- What the tool list shows besides the name; a tool without any has no row.
+CREATE TABLE IF NOT EXISTS tool_details (
+	tool_id     INTEGER PRIMARY KEY REFERENCES tools(id),
+	code        TEXT NOT NULL DEFAULT '',
+	reg_no      TEXT NOT NULL DEFAULT '',
+	model       TEXT NOT NULL DEFAULT '',
+	category    TEXT NOT NULL DEFAULT '',
+	shelf       TEXT NOT NULL DEFAULT '',
+	tier        INTEGER NOT NULL DEFAULT 0,
+	tag         TEXT NOT NULL DEFAULT '',
+	description TEXT NOT NULL DEFAULT '',
+	aliases     TEXT NOT NULL DEFAULT '',
+	note        TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS items (
 	jan     TEXT PRIMARY KEY,
 	tool_id INTEGER NOT NULL REFERENCES tools(id),

@@ -2,28 +2,45 @@
   import { onDestroy, onMount } from 'svelte'
   import * as api from '../api'
   import { ask, fail, notify } from '../notice'
-  import { toPNG } from '../photo'
   import { printPages } from '../print'
-  import { normalize, stateOf, STATES } from '../util'
+  import { stateOf, STATES } from '../util'
+  import { AREAS, OBJECTS, TAGS } from '../floor1'
+  import { areaAt, areaOfShelf, filterItems, filterObjects, OBJECT_TYPES, shelfOf } from '../toolSearch'
+  import FloorMap from './FloorMap.svelte'
+  import ToolDetail from './ToolDetail.svelte'
+
+  // The quick buttons above the list.
+  const quick = [
+    { id: 'stock', number: 'text-m3-success' },
+    { id: 'loaned', number: 'text-m3-primary' },
+    { id: 'overdue', number: 'text-m3-error' },
+    { id: 'repair', number: 'text-m3-warning' },
+  ]
+  const none = { query: '', area: '', category: '', tag: '', status: '' }
 
   let items = []
   let tools = []
-  let search = ''
-  let filter = ''
+  let criteria = { ...none }
   let selected = []
   let locations = {}
-  let zoom = null // unit whose picture is shown large
-  let picked = '' // new picture chosen for it, not saved yet
-  let saving = false
+  let pending = 0 // tools of the machining floor still to import
+  let selection = null // shelf or object marked on the map
+  let chosen = '' // code of the unit last picked
+  let open = '' // code of the unit whose window is open
+  let map
+  let searchBox
   let percent = 100 // size of the barcodes in the individual list
   let stop
 
-  $: word = normalize(search).toLowerCase()
-  $: shown = items.filter(
-    (i) =>
-      (!filter || stateOf(i) === filter) &&
-      (!word || i.name.toLowerCase().includes(word) || i.jan.includes(word)),
+  $: toolById = Object.fromEntries(tools.map((t) => [t.id, t]))
+  $: categories = [...new Set(tools.map((t) => t.details.category).filter(Boolean))].sort((a, b) =>
+    a.localeCompare(b, 'ja'),
   )
+  $: shown = filterItems(items, toolById, criteria)
+  $: objects = filterObjects(criteria)
+  $: filtering = Object.values(criteria).some(Boolean)
+  $: totals = items.reduce((sum, i) => ({ ...sum, [stateOf(i)]: (sum[stateOf(i)] || 0) + 1 }), {})
+  $: openItem = items.find((i) => i.jan === open)
   $: printable = shown.filter((i) => i.hasCode).map((i) => i.jan)
   $: allSelected = printable.length > 0 && printable.every((j) => selected.includes(j))
 
@@ -35,7 +52,7 @@
 
   async function load() {
     try {
-      ;[items, tools] = await Promise.all([api.Items(), api.Tools()])
+      ;[items, tools, pending] = await Promise.all([api.Items(), api.Tools(), api.Floor1Pending()])
       locations = Object.fromEntries(tools.map((t) => [t.id, t.location]))
     } catch (e) {
       fail(e)
@@ -46,15 +63,37 @@
     selected = allSelected ? [] : [...printable]
   }
 
-  async function change(item, status, question) {
-    if (!(await ask(`${item.name}（${item.jan}）\n${question}`))) return
+  async function importFloor() {
+    const question = `kougu7.html の加工フロアの工具 ${pending}件を取り込みます。\nまだない工具は1個ずつ登録してJANコードを付け、同じ名前の工具には分類と棚を付けます。\n登録した工具は削除できません。取り込みますか？`
+    if (!(await ask(question))) return
     try {
-      if (status === 'return') await api.ManualReturn(item.jan)
-      else await api.SetItemStatus(item.jan, status)
+      const added = await api.ImportFloor1()
+      notify(`加工フロアの工具を取り込みました（新規 ${added}件）`)
       await load()
     } catch (e) {
       fail(e)
     }
+  }
+
+  // Marks a shelf or an object, and brings it to the middle of the map.
+  function show(next) {
+    selection = next
+    const box = next?.shelf ? shelfOf(next.shelf) : OBJECTS.find((o) => o.id === next?.object)
+    if (box) map.focus(box)
+  }
+
+  // Picking a unit opens its window and marks where it is kept.
+  function choose(item) {
+    chosen = item.jan
+    open = item.jan
+    const shelf = toolById[item.toolId]?.details.shelf
+    show(shelfOf(shelf) ? { shelf } : null)
+  }
+
+  function keys(event) {
+    if (event.key !== '/' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return
+    event.preventDefault()
+    searchBox.focus()
   }
 
   async function savePDF() {
@@ -85,37 +124,6 @@
     }
   }
 
-  function show(item) {
-    zoom = item
-    picked = ''
-  }
-
-  function close() {
-    zoom = null
-    picked = ''
-  }
-
-  async function choosePhoto(event) {
-    const item = zoom
-    const url = await toPNG(event.target.files[0])
-    // The window may have been closed or changed while the picture was read.
-    if (zoom === item) picked = url
-  }
-
-  async function savePhoto() {
-    const item = zoom
-    saving = true
-    try {
-      await api.SetToolPhoto(item.toolId, picked)
-      notify(`${item.name} の写真を保存しました`)
-      close()
-      await load()
-    } catch (e) {
-      fail(e)
-    }
-    saving = false
-  }
-
   async function saveLocation(tool) {
     try {
       await api.SetToolLocation(tool.id, locations[tool.id])
@@ -127,122 +135,200 @@
   }
 </script>
 
-<svelte:window on:keydown={(e) => e.key === 'Escape' && close()} />
+<svelte:window on:keydown={keys} />
 
-<div class="flex flex-wrap items-center gap-3">
-  <input class="field w-64" bind:value={search} placeholder="工具名・工具IDで検索" aria-label="検索" />
-  <select class="field" bind:value={filter} aria-label="貸出状況で絞り込み">
-    <option value="">すべての状況</option>
-    {#each Object.entries(STATES) as [key, s]}
-      <option value={key}>{s.label}</option>
-    {/each}
-  </select>
-  <span class="text-m3-on-surface-variant">{shown.length}件</span>
-  <div class="ml-auto flex items-center gap-2">
-    <span class="text-m3-on-surface-variant">選んだ {selected.length}件のラベル：</span>
-    <button class="btn btn-filled" disabled={!selected.length} on:click={() => printOut(api.LabelPages(selected))}>
-      印刷
-    </button>
-    <button class="btn btn-tonal" disabled={!selected.length} on:click={savePDF}>PDFで保存</button>
+{#if pending}
+  <div class="card flex flex-wrap items-center gap-3 py-3">
+    <p>加工フロアの工具（kougu7.html）のうち <strong>{pending}件</strong> がまだ取り込まれていません。</p>
+    <button class="btn btn-filled ml-auto" on:click={importFloor}>取り込む</button>
   </div>
-</div>
+{/if}
 
-<form class="card flex flex-wrap items-center gap-3 py-3" on:submit|preventDefault={saveList}>
-  <h3 class="font-bold">個別印刷（A4の一覧）</h3>
-  <label class="flex items-center gap-2">
-    大きさ
-    <input class="field w-24" type="number" min="80" max="200" step="1" required bind:value={percent} />
-    %
-  </label>
-  <span class="text-sm text-m3-on-surface-variant">
-    {percent >= 80 && percent <= 200 ? `バーコードの横幅 ${((37.29 * percent) / 100).toFixed(1)}mm` : '80〜200で指定してください'}
-  </span>
-  <button
-    type="button"
-    class="btn btn-filled ml-auto"
-    disabled={!selected.length}
-    on:click={() => printOut(api.LabelListPages(selected, Math.round(percent)))}
-  >
-    選んだ {selected.length}件を印刷
+<form class="card flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2" on:submit|preventDefault={saveList}>
+  <span class="font-bold">選んだ {selected.length}件のラベル</span>
+  <button type="button" class="btn btn-filled" disabled={!selected.length} on:click={() => printOut(api.LabelPages(selected))}>
+    印刷
   </button>
-  <button class="btn btn-tonal" disabled={!selected.length}>PDFで保存</button>
+  <button type="button" class="btn btn-tonal" disabled={!selected.length} on:click={savePDF}>PDFで保存</button>
+  <div class="ml-auto flex flex-wrap items-center gap-2">
+    <h3 class="font-bold">個別印刷（A4の一覧）</h3>
+    <label class="flex items-center gap-2">
+      大きさ
+      <input class="field w-20" type="number" min="80" max="200" step="1" required bind:value={percent} />
+      %
+    </label>
+    <span class="text-sm text-m3-on-surface-variant">
+      {percent >= 80 && percent <= 200 ? `横幅 ${((37.29 * percent) / 100).toFixed(1)}mm` : '80〜200で指定してください'}
+    </span>
+    <button
+      type="button"
+      class="btn btn-filled"
+      disabled={!selected.length}
+      on:click={() => printOut(api.LabelListPages(selected, Math.round(percent)))}
+    >
+      一覧を印刷
+    </button>
+    <button class="btn btn-tonal" disabled={!selected.length}>一覧をPDF保存</button>
+  </div>
 </form>
 
-<div class="card overflow-x-auto p-0">
-  <table class="table">
-    <thead>
-      <tr>
-        <th>
-          <input type="checkbox" checked={allSelected} on:change={toggleAll} aria-label="表示中をすべて選ぶ" />
-        </th>
-        <th>写真</th><th>工具名</th><th>工具ID</th><th>置き場所</th><th>貸出状況</th><th>操作</th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each shown as item (item.jan)}
-        {@const state = STATES[stateOf(item)]}
-        <tr>
-          <td>
-            {#if item.hasCode}
-              <input type="checkbox" bind:group={selected} value={item.jan} aria-label="{item.name} {item.jan}" />
-            {/if}
-          </td>
-          <td>
-            {#if item.photo}
-              <button
-                class="block rounded-lg border border-m3-outline-variant"
-                on:click={() => show(item)}
-                aria-label="{item.name} {item.jan} の写真を大きく表示"
-              >
-                <img class="h-14 w-20 rounded-lg object-cover" src={item.photo} alt="" loading="lazy" />
-              </button>
-            {:else}
-              <button
-                class="btn btn-outlined whitespace-nowrap"
-                on:click={() => show(item)}
-                aria-label="{item.name} {item.jan} に写真を付ける"
-              >
-                写真を付ける
-              </button>
-            {/if}
-          </td>
-          <td class="font-bold">
-            {item.name}
-            {#if !item.hasCode}<span class="ml-1 text-sm font-normal text-m3-on-surface-variant">コードなし</span>{/if}
-          </td>
-          <td class="tabular-nums">{item.jan}</td>
-          <td>{item.location || '未設定'}</td>
-          <td>
-            <span class="chip {state.cls}">
-              {state.label}{#if stateOf(item) === 'overdue'}　{item.overdueDays}日{/if}
-            </span>
-          </td>
-          <td>
-            <div class="flex flex-wrap gap-2">
-              {#if item.openLoan}
-                <button class="btn btn-outlined" on:click={() => change(item, 'return', '返却済みにしますか？')}>
-                  手動で返却
-                </button>
-              {/if}
-              {#if item.status === 'stock'}
-                <button class="btn btn-outlined" on:click={() => change(item, 'repair', '修理中にしますか？')}>修理中</button>
-              {/if}
-              {#if item.status === 'stock' || item.status === 'loaned'}
-                <button class="btn btn-danger" on:click={() => change(item, 'lost', '紛失にしますか？')}>紛失</button>
-              {/if}
-              {#if (item.status === 'repair' || item.status === 'lost') && !item.openLoan}
-                <button class="btn btn-outlined" on:click={() => change(item, 'stock', '貸出可能に戻しますか？')}>
-                  在庫に戻す
-                </button>
-              {/if}
-            </div>
-          </td>
-        </tr>
-      {:else}
-        <tr><td colspan="7">該当する工具はありません</td></tr>
+<div class="grid gap-4 md:h-[calc(100vh-15rem)] md:min-h-[520px] md:grid-cols-[340px_1fr] md:grid-rows-1 xl:grid-cols-[400px_1fr]">
+  <section class="card flex min-h-0 flex-col overflow-hidden p-0" aria-label="工具の検索と一覧">
+    <div class="space-y-2 border-b border-m3-outline-variant p-3">
+      <input
+        class="field w-full"
+        type="search"
+        bind:this={searchBox}
+        bind:value={criteria.query}
+        placeholder="工具名・管理番号・設備・仕切り・登録番号で検索"
+        aria-label="検索"
+      />
+      <div class="grid grid-cols-2 gap-2 text-sm">
+        <select class="field min-w-0" bind:value={criteria.area} aria-label="保管エリア">
+          <option value="">すべての保管エリア</option>
+          {#each AREAS as a}<option value={a.id}>{a.name}</option>{/each}
+        </select>
+        <select class="field min-w-0" bind:value={criteria.category} aria-label="カテゴリ">
+          <option value="">すべてのカテゴリ</option>
+          {#each categories as c}<option value={c}>{c}</option>{/each}
+        </select>
+        <select class="field min-w-0" bind:value={criteria.tag} aria-label="貸出区分">
+          <option value="">すべての貸出区分</option>
+          {#each TAGS as tag}<option value={tag.id}>{tag.label}</option>{/each}
+        </select>
+        <select class="field min-w-0" bind:value={criteria.status} aria-label="ステータス">
+          <option value="">すべてのステータス</option>
+          {#each Object.entries(STATES) as [key, s]}<option value={key}>{s.label}</option>{/each}
+        </select>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2 whitespace-nowrap text-sm">
+        <label class="flex items-center gap-2">
+          <input type="checkbox" checked={allSelected} on:change={toggleAll} />
+          表示中をすべて選ぶ
+        </label>
+        <span>表示 <strong>{shown.length}</strong> / {items.length}件</span>
+        <button type="button" class="font-bold text-m3-primary" on:click={() => (criteria = { ...none })}>
+          条件をクリア
+        </button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-4 gap-1 border-b border-m3-outline-variant p-2">
+      {#each quick as q}
+        <button
+          type="button"
+          class="rounded-lg border py-1 text-center {criteria.status === q.id
+            ? 'border-m3-primary bg-m3-primary-container'
+            : 'border-m3-outline-variant'}"
+          aria-pressed={criteria.status === q.id}
+          on:click={() => (criteria.status = criteria.status === q.id ? '' : q.id)}
+        >
+          <span class="block font-bold tabular-nums {q.number}">{totals[q.id] || 0}</span>
+          <span class="block text-xs text-m3-on-surface-variant">{STATES[q.id].label}</span>
+        </button>
       {/each}
-    </tbody>
-  </table>
+    </div>
+
+    <ul class="min-h-[16rem] flex-1 space-y-2 overflow-y-auto p-2 md:min-h-0">
+      {#each shown as item (item.jan)}
+        {@const d = toolById[item.toolId]?.details ?? {}}
+        {@const state = STATES[stateOf(item)]}
+        {@const tag = TAGS.find((x) => x.id === d.tag)}
+        <li
+          class="flex items-start gap-2 rounded-xl border p-2 {chosen === item.jan
+            ? 'border-m3-primary bg-m3-primary/5'
+            : 'border-m3-outline-variant'} {stateOf(item) === 'overdue' ? 'border-l-4 border-l-m3-error' : ''}"
+        >
+          <input
+            class="mt-1"
+            class:invisible={!item.hasCode}
+            type="checkbox"
+            bind:group={selected}
+            value={item.jan}
+            disabled={!item.hasCode}
+            aria-label="{item.name} {item.jan}"
+          />
+          <button type="button" class="flex min-w-0 flex-1 gap-2 text-left" on:click={() => choose(item)}>
+            {#if item.photo}
+              <img class="h-12 w-12 flex-none rounded-lg object-cover" src={item.photo} alt="" loading="lazy" />
+            {/if}
+            <span class="min-w-0 flex-1">
+              <span class="flex items-start justify-between gap-2">
+                <span class="font-bold leading-snug">{item.name}</span>
+                <span class="chip text-xs {state.cls}">
+                  {state.label}{#if stateOf(item) === 'overdue'}　{item.overdueDays}日{/if}
+                </span>
+              </span>
+              {#if d.code || d.model}
+                <span class="block text-xs text-m3-on-surface-variant">
+                  {[d.code, d.model].filter(Boolean).join(' ／ ')}
+                </span>
+              {/if}
+              <span class="block text-xs tabular-nums text-m3-on-surface-variant">
+                JAN {item.jan}{item.hasCode ? '' : '（コードなし）'}
+              </span>
+              <span class="mt-1 flex flex-wrap gap-1 text-xs">
+                {#if shelfOf(d.shelf)}
+                  <span class="pill">{areaOfShelf(d.shelf).name}</span>
+                  <span class="pill">{d.shelf}{d.tier ? ` ${d.tier}段` : ''}</span>
+                {:else}
+                  <span class="pill">{item.location || '棚 未設定'}</span>
+                {/if}
+                {#if tag}
+                  <span class="pill">
+                    <span class="h-2 w-2 rounded-full" style="background:{tag.color}"></span>{tag.label.split('（')[0]}
+                  </span>
+                {/if}
+              </span>
+            </span>
+          </button>
+        </li>
+      {/each}
+
+      {#if objects.length}
+        <li class="px-1 pt-1 text-sm font-bold text-m3-on-surface-variant">マップ上の設備・備品 {objects.length}件</li>
+        {#each objects as o (o.id)}
+          <li>
+            <button
+              type="button"
+              class="w-full rounded-xl border p-2 text-left {selection?.object === o.id
+                ? 'border-m3-primary bg-m3-primary/5'
+                : 'border-m3-outline-variant'}"
+              on:click={() => show({ object: o.id })}
+            >
+              <span class="flex items-start justify-between gap-2">
+                <span class="font-bold">{o.label}</span>
+                <span class="chip bg-m3-surface-container text-xs">{OBJECT_TYPES[o.type]}</span>
+              </span>
+              <span class="block text-xs text-m3-on-surface-variant">
+                {[areaAt(o)?.name, o.memo].filter(Boolean).join(' ／ ')}
+              </span>
+            </button>
+          </li>
+        {/each}
+      {/if}
+
+      {#if !shown.length && !objects.length}
+        <li class="py-8 text-center text-m3-on-surface-variant">該当する工具・設備がありません</li>
+      {/if}
+    </ul>
+  </section>
+
+  <FloorMap
+    bind:this={map}
+    {items}
+    {shown}
+    {toolById}
+    {filtering}
+    hits={objects.map((o) => o.id)}
+    {selection}
+    {chosen}
+    on:select={(e) => {
+      chosen = ''
+      selection = e.detail
+    }}
+    on:unit={(e) => choose(e.detail)}
+  />
 </div>
 
 {#if tools.length}
@@ -262,30 +348,32 @@
   </details>
 {/if}
 
-{#if zoom}
-  <!-- !mt-0: the screen spaces its parts apart, which would push this overlay down. -->
-  <div class="fixed inset-0 z-20 !mt-0 grid place-items-center bg-black/40 p-4" role="presentation" on:click|self={close}>
-    <div class="card max-h-full w-full max-w-2xl overflow-auto" role="dialog" aria-modal="true" aria-label="{zoom.name}の写真">
-      <h3 class="mb-3 text-xl font-bold">
-        {zoom.name}
-        <span class="ml-2 text-base font-normal tabular-nums">{zoom.jan}</span>
-      </h3>
-      {#if picked || zoom.photo}
-        <img class="max-h-[50vh] w-full object-contain" src={picked || zoom.photo} alt="{zoom.name}の写真" />
-      {:else}
-        <p class="text-m3-on-surface-variant">写真はまだありません。</p>
-      {/if}
-      <label class="mt-4 flex flex-col gap-1">
-        <span class="font-bold">{zoom.photo ? '写真を差し替える' : '写真を付ける'}</span>
-        <input type="file" accept="image/jpeg,image/png" on:change={choosePhoto} />
-        <span class="text-sm text-m3-on-surface-variant">
-          この工具の全部（{items.filter((i) => i.toolId === zoom.toolId).length}個）に同じ写真を付けます。
-        </span>
-      </label>
-      <div class="mt-4 flex justify-end gap-2">
-        <button class="btn btn-outlined" on:click={close}>閉じる</button>
-        <button class="btn btn-filled" disabled={!picked || saving} on:click={savePhoto}>保存</button>
-      </div>
-    </div>
-  </div>
+{#if openItem && toolById[openItem.toolId]}
+  {#key openItem.jan}
+    <ToolDetail
+      item={openItem}
+      tool={toolById[openItem.toolId]}
+      {categories}
+      on:close={() => (open = '')}
+      on:changed={load}
+      on:map={() => {
+        const { shelf } = toolById[openItem.toolId].details
+        open = ''
+        show({ shelf })
+      }}
+    />
+  {/key}
 {/if}
+
+<style>
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid #c5c6d0;
+    border-radius: 999px;
+    padding: 0 8px;
+    font-weight: 700;
+    color: #44474f;
+  }
+</style>
