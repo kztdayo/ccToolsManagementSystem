@@ -264,7 +264,7 @@ func (a *App) Unlock(pin string) error {
 	return nil
 }
 
-// OpenAdmin asks for the password again, for the user list and the admin screen.
+// OpenAdmin asks for the password again, for the loan list and the admin screen.
 func (a *App) OpenAdmin(pin string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()

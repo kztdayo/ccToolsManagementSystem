@@ -1,0 +1,109 @@
+<script>
+  import { onDestroy, onMount } from 'svelte'
+  import * as api from '../api'
+  import { errorText } from '../notice'
+  import { dateOnly, dateTime, daysSince, STATES } from '../util'
+
+  // Both follow the date of borrowing, so they run opposite ways to differ.
+  const ORDERS = [
+    { id: 'days', label: '貸出日数が長い順', sign: 1 },
+    { id: 'date', label: '貸出日が新しい順', sign: -1 },
+  ]
+
+  let loans = []
+  let order = ORDERS[0]
+  let error = ''
+  let loaded = false
+  let stop
+
+  $: rows = toRows(loans).sort((a, b) => order.sign * (Date.parse(a.borrowedAt) - Date.parse(b.borrowedAt)))
+
+  onMount(() => {
+    load()
+    stop = api.EventsOn('data-changed', load)
+  })
+  onDestroy(() => stop?.())
+
+  async function load() {
+    try {
+      loans = await api.Loans()
+      error = ''
+    } catch (e) {
+      loans = []
+      error = errorText(e)
+    }
+    loaded = true
+  }
+
+  // One row for what a person took at one time: all of it has the same dates.
+  function toRows(list) {
+    const rows = new Map()
+    for (const loan of list) {
+      const key = `${loan.userName}\n${loan.borrowedAt}`
+      if (!rows.has(key)) rows.set(key, { ...loan, key, days: daysSince(loan.borrowedAt), tools: new Map() })
+      const { tools } = rows.get(key)
+      const toolKey = `${loan.toolName}\n${loan.status}`
+      const tool = tools.get(toolKey) ?? { name: loan.toolName, lost: loan.status === 'lost', count: 0 }
+      tool.count++
+      tools.set(toolKey, tool)
+    }
+    return [...rows.values()].map((row) => ({ ...row, tools: [...row.tools.values()] }))
+  }
+</script>
+
+<div class="flex flex-wrap items-center gap-2" role="group" aria-label="並び替え">
+  <span class="font-bold">並び替え</span>
+  {#each ORDERS as o (o.id)}
+    <button
+      class="btn {order === o ? 'btn-tonal' : 'btn-outlined'}"
+      aria-pressed={order === o}
+      on:click={() => (order = o)}
+    >
+      {o.label}
+    </button>
+  {/each}
+</div>
+
+<p class="text-m3-on-surface-variant">赤は期限超過です（借りた翌日から3日。日曜・祝日・休館日は数えません）。</p>
+
+{#if error}
+  <p class="break-all rounded-lg bg-m3-error-container px-4 py-3 font-bold text-m3-on-error-container">{error}</p>
+{/if}
+
+<div class="card overflow-x-auto p-0">
+  <table class="table">
+    <thead><tr><th>名前</th><th>借りている工具</th><th>貸出日</th><th>貸出日数</th><th>期限</th></tr></thead>
+    <tbody>
+      {#each rows as row (row.key)}
+        <tr class={row.overdueDays > 0 ? 'bg-m3-error-container text-m3-on-error-container' : ''}>
+          <td class="font-bold">
+            {row.userName}
+            {#if row.method === 'manual'}
+              <span class="chip bg-m3-warning-container text-m3-on-warning-container">手入力</span>
+            {/if}
+          </td>
+          <td>
+            {#each row.tools as tool}
+              <div>
+                {tool.name}{tool.count > 1 ? ` ×${tool.count}` : ''}
+                {#if tool.lost}
+                  <span class="chip {STATES.lost.cls}">紛失</span>
+                {/if}
+              </div>
+            {/each}
+          </td>
+          <td class="whitespace-nowrap">{dateTime(row.borrowedAt)}</td>
+          <td class="whitespace-nowrap">{row.days}日</td>
+          <td class="whitespace-nowrap">
+            {dateOnly(row.deadline)}
+            {#if row.overdueDays > 0}
+              <span class="chip {STATES.overdue.cls}">期限超過 {row.overdueDays}日</span>
+            {/if}
+          </td>
+        </tr>
+      {:else}
+        <tr><td colspan="5">{loaded && !error ? '貸出中の人はいません' : '—'}</td></tr>
+      {/each}
+    </tbody>
+  </table>
+</div>

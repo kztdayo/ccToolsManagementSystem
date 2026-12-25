@@ -9,7 +9,7 @@
   import CheckBoard from './lib/admin/CheckBoard.svelte'
   import ToolList from './lib/admin/ToolList.svelte'
   import NewTool from './lib/admin/NewTool.svelte'
-  import Users from './lib/admin/Users.svelte'
+  import LoanList from './lib/admin/LoanList.svelte'
   import Holidays from './lib/admin/Holidays.svelte'
 
   // The staff screens of the first screen.
@@ -17,13 +17,13 @@
     { id: 'tools', label: '工具リスト', component: ToolList },
     { id: 'new', label: '新規工具追加', component: NewTool },
     { id: 'check', label: '朝夕の確認', component: CheckBoard },
-    { id: 'users', label: '利用者', component: Users },
+    { id: 'loans', label: '貸出リスト', component: LoanList },
     { id: 'holidays', label: '祝日・休館日', component: Holidays },
   ]
   const tabs = [{ id: 'kiosk', label: '貸出・返却' }, ...staff]
-  // These open with the password: the user list, and the admin screen (settings
+  // These open with the password: the loan list, and the admin screen (settings
   // and CSV export).
-  const guarded = ['users', 'admin']
+  const guarded = ['loans', 'admin']
 
   let state = null
   let view = 'kiosk'

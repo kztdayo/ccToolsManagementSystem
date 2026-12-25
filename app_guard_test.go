@@ -2,7 +2,7 @@ package main
 
 import "testing"
 
-func TestOnlyTheUserListAndTheAdminScreenNeedTheSecondPassword(t *testing.T) {
+func TestOnlyTheLoanListAndTheAdminScreenNeedTheSecondPassword(t *testing.T) {
 	// The check board looks for the user database; keep a real one out of it.
 	t.Setenv("CCTOOLS_USER_DB", "")
 	t.Setenv("OSUCCGATE_DB_PATH", "")
@@ -20,7 +20,7 @@ func TestOnlyTheUserListAndTheAdminScreenNeedTheSecondPassword(t *testing.T) {
 		}
 	}
 	for name, run := range map[string]func() error{
-		"users":    func() error { _, err := a.Users(); return err },
+		"loans":    func() error { _, err := a.Loans(); return err },
 		"settings": func() error { _, err := a.Settings(); return err },
 		"password": func() error { return a.ChangePIN("1234") },
 		"export":   func() error { _, err := a.ExportCSV(); return err },

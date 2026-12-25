@@ -59,7 +59,7 @@ func guarded[T any](a *App, guard func() error, f func() (T, error)) (T, error) 
 	return f()
 }
 
-// admin runs f for the user list and the admin screen, which need the password.
+// admin runs f for the loan list and the admin screen, which need the password.
 func admin[T any](a *App, f func() (T, error)) (T, error) {
 	return guarded(a, a.manage, f)
 }
@@ -194,9 +194,9 @@ func (a *App) ManualReturn(code string) error {
 	})
 }
 
-// Users lists everyone in ccgateman's database.
-func (a *App) Users() ([]userdb.Person, error) {
-	return admin(a, a.people)
+// Loans lists who has what, for the loan list.
+func (a *App) Loans() ([]store.Loan, error) {
+	return admin(a, func() ([]store.Loan, error) { return a.st.OpenLoans() })
 }
 
 func (a *App) people() ([]userdb.Person, error) {

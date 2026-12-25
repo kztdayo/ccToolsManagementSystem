@@ -20,6 +20,12 @@ export function dateTime(value) {
   return `${dateOnly(value)} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
+/** Calendar days since the day of value: 0 on that day. */
+export function daysSince(value, now = new Date()) {
+  const day = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000
+  return day(now) - day(new Date(value))
+}
+
 export const STATES = {
   stock: { label: '貸出可能', cls: 'bg-m3-success-container text-m3-on-success-container' },
   loaned: { label: '貸出中', cls: 'bg-m3-primary-container text-m3-on-primary-container' },
