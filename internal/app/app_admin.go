@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -521,27 +522,45 @@ func (a *App) savePDF(title, name string, data []byte) (string, error) {
 
 // ExportCSV saves the lending history. It returns "" when cancelled.
 func (a *App) ExportCSV() (string, error) {
+	return a.saveExport("貸出記録を保存", "貸出記録", csvFile, (*store.Store).WriteCSV)
+}
+
+// ExportCodeCSV saves the list of tool codes. It returns "" when cancelled.
+func (a *App) ExportCodeCSV() (string, error) {
+	return a.saveExport("工具コードを保存", "工具コード", csvFile, (*store.Store).WriteCodeCSV)
+}
+
+// ExportCodeExcel saves the list of tool codes with their barcodes. It returns
+// "" when cancelled.
+func (a *App) ExportCodeExcel() (string, error) {
+	return a.saveExport("バーコード付きの一覧を保存", "工具コード", excelFile, (*store.Store).WriteCodeExcel)
+}
+
+var (
+	csvFile   = runtime.FileFilter{DisplayName: "CSV", Pattern: "*.csv"}
+	excelFile = runtime.FileFilter{DisplayName: "Excel", Pattern: "*.xlsx"}
+)
+
+// saveExport saves what write produces to a file the admin chooses.
+func (a *App) saveExport(title, name string, kind runtime.FileFilter, write func(*store.Store, io.Writer) error) (string, error) {
 	data, err := admin(a, func() ([]byte, error) {
 		var buf bytes.Buffer
-		err := a.st.WriteCSV(&buf)
+		err := write(a.st, &buf)
 		return buf.Bytes(), err
 	})
 	if err != nil {
 		return "", err
 	}
 	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		Title:           "貸出記録を保存",
-		DefaultFilename: "貸出記録_" + time.Now().Format("20060102") + ".csv",
-		Filters:         []runtime.FileFilter{{DisplayName: "CSV", Pattern: "*.csv"}},
+		Title:           title,
+		DefaultFilename: name + "_" + time.Now().Format("20060102") + strings.TrimPrefix(kind.Pattern, "*"),
+		Filters:         []runtime.FileFilter{kind},
 	})
 	if err != nil || path == "" {
 		return "", err
 	}
 	return path, os.WriteFile(path, data, 0o600)
 }
-
-// ExportCodeCSV saves the list of tool codes. It returns "" when cancelled.
-func (a *App) ExportCodeCSV() (string, error) { return "", nil }
 
 // PublishNow updates the web page without waiting for the next half hour.
 func (a *App) PublishNow() (bool, error) {

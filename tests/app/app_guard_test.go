@@ -28,6 +28,8 @@ func TestOnlyTheLoanListAndTheAdminScreenNeedTheSecondPassword(t *testing.T) {
 		"settings": func() error { _, err := a.Settings(); return err },
 		"password": func() error { return a.ChangePIN("1234") },
 		"export":   func() error { _, err := a.ExportCSV(); return err },
+		"codes":    func() error { _, err := a.ExportCodeCSV(); return err },
+		"excel":    func() error { _, err := a.ExportCodeExcel(); return err },
 	} {
 		if err := run(); err != ErrNotAdminForTest {
 			t.Errorf("%s: %v, want %v", name, err, ErrNotAdminForTest)

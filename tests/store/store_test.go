@@ -1,8 +1,14 @@
 package store_test
 
 import (
+	"archive/zip"
 	"bytes"
+	"cctools/internal/label"
+	"encoding/xml"
+	"fmt"
+	"io"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -538,6 +544,102 @@ func TestCSVFormat(t *testing.T) {
 		`'=HYPERLINK(1),電動ドライバー,"=""2000000100029""",2026-12-24,` + "\r\n"
 	if buf.String() != want {
 		t.Fatalf("csv =\n%q\nwant\n%q", buf.String(), want)
+	}
+}
+
+// One row for each unit that carries a label, wherever it is now.
+func TestCodeCSVListsTheLabelledUnits(t *testing.T) {
+	s, _ := newStore(t)
+	drivers := mustAdd(t, s, "電動ドライバー", 3)
+	typed := mustAdd(t, s, "=SUM(1)", 1)
+	if _, err := s.AddTool("ヤスリ", 1, false); err != nil {
+		t.Fatal(err)
+	}
+	mustBorrow(t, s, mustUser(t, s, "利用者A", "card-a", ""), drivers[0])
+	if err := s.DeleteUnits(drivers[2:]); err != nil {
+		t.Fatal(err)
+	}
+
+	var buf bytes.Buffer
+	if err := s.WriteCodeCSV(&buf); err != nil {
+		t.Fatal(err)
+	}
+	want := "\ufeff工具コード,工具名\r\n" +
+		`"=""` + drivers[0] + `""",電動ドライバー` + "\r\n" +
+		`"=""` + drivers[1] + `""",電動ドライバー` + "\r\n" +
+		`"=""` + typed[0] + `""",'=SUM(1)` + "\r\n"
+	if buf.String() != want {
+		t.Fatalf("csv =\n%q\nwant\n%q", buf.String(), want)
+	}
+}
+
+// The columns are those of the equipment label in TEPRA's software (SPC10), which
+// draws the barcode itself from the digits: for JAN-13 it takes twelve and adds
+// the check digit.
+func TestCodeExcelFillsTepraEquipmentLabels(t *testing.T) {
+	s, _ := newStore(t)
+	drivers := mustAdd(t, s, "電動ドライバー", 2)
+	typed := mustAdd(t, s, "=SUM(1)", 1)
+	if _, err := s.AddTool("ヤスリ", 1, false); err != nil {
+		t.Fatal(err)
+	}
+	items, err := s.Items()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetToolLocation(items[0].ToolID, "棚A"); err != nil {
+		t.Fatal(err)
+	}
+
+	var buf bytes.Buffer
+	if err := s.WriteCodeExcel(&buf); err != nil {
+		t.Fatal(err)
+	}
+	z, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := map[string][]byte{}
+	for _, f := range z.File {
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if parts[f.Name], err = io.ReadAll(r); err != nil {
+			t.Fatal(err)
+		}
+		r.Close()
+	}
+
+	var sheet struct {
+		Rows []struct {
+			Texts []string `xml:"c>is>t"`
+		} `xml:"sheetData>row"`
+	}
+	if err := xml.Unmarshal(parts["xl/worksheets/sheet1.xml"], &sheet); err != nil {
+		t.Fatal(err)
+	}
+	got := [][]string{}
+	for _, row := range sheet.Rows {
+		got = append(got, row.Texts)
+	}
+	want := [][]string{
+		{"備品名", "資産種別", "管理番号", "バーコード", "見本"},
+		{"電動ドライバー", "棚A", drivers[0], drivers[0][:12]},
+		{"電動ドライバー", "棚A", drivers[1], drivers[1][:12]},
+		{"=SUM(1)", "", typed[0], typed[0][:12]},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("sheet = %q\nwant %q", got, want)
+	}
+	for i, code := range append(drivers, typed...) {
+		picture, err := label.BarcodePNG(code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := parts[fmt.Sprintf("xl/media/image%d.png", i+1)]; len(picture) == 0 || !bytes.Equal(got, picture) {
+			t.Errorf("picture %d is not the barcode of %s", i+1, code)
+		}
 	}
 }
 

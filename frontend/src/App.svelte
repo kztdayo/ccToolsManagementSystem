@@ -112,6 +112,7 @@
           <p class="mt-3 font-bold">このメニューでできること</p>
           <ul class="list-disc pl-6 text-sm">
             <li>すべての貸出記録をCSVで保存する</li>
+            <li>工具コードの一覧をCSVやテプラ用のExcelで保存する</li>
             <li>利用者DB（ccgateman）の場所を指定する</li>
             <li>督促メールの件名と本文を変える</li>
             <li>Webページを今すぐ反映する、ブラウザで開く</li>
