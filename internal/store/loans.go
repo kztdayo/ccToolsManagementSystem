@@ -50,6 +50,15 @@ func (s *Store) offDays() (func(time.Time) bool, error) {
 	return func(t time.Time) bool { return set[t.Format(due.DateKey)] }, nil
 }
 
+// ReturnBy is the date (2006-01-02) by whose end a loan made now is due.
+func (s *Store) ReturnBy() (string, error) {
+	isOff, err := s.offDays()
+	if err != nil {
+		return "", err
+	}
+	return due.Deadline(s.Now(), isOff).Format(due.DateKey), nil
+}
+
 func (s *Store) loans(where string, args ...any) ([]Loan, error) {
 	isOff, err := s.offDays()
 	if err != nil {

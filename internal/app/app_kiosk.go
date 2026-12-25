@@ -62,6 +62,16 @@ func (a *App) Borrow(codes []string, userID int64, manual bool) error {
 	return nil
 }
 
+// ReturnBy is the date by which what is borrowed today has to come back.
+func (a *App) ReturnBy() (string, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.kiosk(); err != nil {
+		return "", err
+	}
+	return a.st.ReturnBy()
+}
+
 // CodelessTools lists the tools without a label, with photos.
 func (a *App) CodelessTools() ([]store.CodelessTool, error) {
 	a.mu.Lock()

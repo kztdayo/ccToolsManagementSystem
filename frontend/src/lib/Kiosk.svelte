@@ -2,7 +2,7 @@
   import { onDestroy, onMount, tick } from 'svelte'
   import * as api from './api'
   import { errorText, fail } from './notice'
-  import { dateTime } from './util'
+  import { dateOnly, dateTime } from './util'
   import ScanInput from './ScanInput.svelte'
 
   export let paused = false
@@ -10,6 +10,8 @@
   let scanner
   let page // the scrolling area
   let codeless = []
+  let returnBy = '' // the date what is borrowed today is due
+  let returnByTimer
   let cart = [] // units about to be lent
   let user = null
   let manual = false // the student number was typed by hand
@@ -25,8 +27,24 @@
   $: inCart = (toolId) => cart.filter((i) => i.toolId === toolId).length
   $: onLoan = codeless.filter((c) => c.loans.length > 0)
 
-  onMount(refresh)
-  onDestroy(() => clearTimeout(bannerTimer))
+  onMount(() => {
+    refresh()
+    loadReturnBy()
+    // The screen stays open past midnight, and closed days can be read anew.
+    returnByTimer = setInterval(loadReturnBy, 60000)
+  })
+  onDestroy(() => {
+    clearTimeout(bannerTimer)
+    clearInterval(returnByTimer)
+  })
+
+  async function loadReturnBy() {
+    try {
+      returnBy = await api.ReturnBy()
+    } catch (e) {
+      fail(e)
+    }
+  }
 
   async function refresh() {
     try {
@@ -269,6 +287,11 @@
             内容を確認して登録してください
           {/if}
         </h2>
+        {#if returnBy}
+          <p class="rounded-full bg-m3-primary-container px-5 py-2 text-lg text-m3-on-primary-container">
+            今日借りると、返却期限は <strong class="text-2xl">{dateOnly(returnBy)}</strong> までです
+          </p>
+        {/if}
         <ScanInput
           bind:this={scanner}
           {paused}
