@@ -56,6 +56,8 @@ type App struct {
 	// picturesBackedUp is the database copy whose pictures are done too.
 	picturesBackedUp string
 	openedWeb        bool
+	calendarWarning  string
+	calendarClient   *http.Client // nil means the usual one; tests have their own
 }
 
 // State tells the screen what to show first.
@@ -104,6 +106,7 @@ func (a *App) startup(ctx context.Context) {
 	a.stop = make(chan struct{})
 	// Checks and publishing run even before the password is entered.
 	go a.runScheduler()
+	go a.runCalendar()
 }
 
 // userDB is ccgateman's database, as set on the settings screen or else by the

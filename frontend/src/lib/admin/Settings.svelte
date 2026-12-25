@@ -2,13 +2,14 @@
   import { onMount } from 'svelte'
   import * as api from '../api'
   import { fail, notify } from '../notice'
-  import { normalize } from '../util'
+  import { dateTime, normalize } from '../util'
 
   export let state
 
   let settings = null
   let pin = ''
   let pinAgain = ''
+  let reading = false
 
   const SHEET_FIELDS = [
     ['cols', '列数'],
@@ -104,6 +105,25 @@
     }
   }
 
+  const counted = (n) =>
+    n
+      ? `大学のカレンダーを読み込みました。今日以降の${n}日を数えません`
+      : '読み込みましたが、今日以降に当てはまる予定はありません。言葉と予定の名前を確かめてください'
+
+  // Refreshes only the calendar's own fields, and only when the reading worked,
+  // so that what was typed stays to be corrected.
+  async function readCalendar(action) {
+    reading = true
+    try {
+      notify(counted(await action()))
+      const { calendar } = await api.Settings()
+      settings = { ...settings, calendar }
+    } catch (e) {
+      fail(e)
+    }
+    reading = false
+  }
+
   async function publish() {
     try {
       const changed = await api.PublishNow()
@@ -150,6 +170,39 @@
       工具の項目がある行は、工具ごとに繰り返します。件名に使えるのは名前だけです。空にして保存すると、元の文面に戻ります。
     </p>
     <button class="btn btn-filled">保存</button>
+  </form>
+
+  <form
+    class="card space-y-3"
+    on:submit|preventDefault={() => readCalendar(() => api.SaveCalendar(settings.calendar.page, settings.calendar.words, settings.calendar.hours))}
+  >
+    <h3 class="text-lg font-bold">大学のカレンダー（休館日の読み込み）</h3>
+    <p class="text-m3-on-surface-variant">
+      大学のページに表示されているカレンダーで、予定の名前に下の言葉がある日は、返却期限に数えません。起動したときと、下の間隔で自動で読み込みます。読み取るだけで、書き換えません。
+    </p>
+    <p>
+      {settings.calendar.readAt ? `最後の読み込み: ${dateTime(settings.calendar.readAt)}` : 'まだ読み込んでいません'}
+    </p>
+    {#if settings.calendar.warning}<p class="break-all text-m3-error">{settings.calendar.warning}</p>{/if}
+    <label class="flex flex-col gap-1">
+      <span class="text-sm font-bold">読み込むページ</span>
+      <input class="field" bind:value={settings.calendar.page} />
+    </label>
+    <label class="flex flex-col gap-1">
+      <span class="text-sm font-bold">数えない日にする言葉（「、」で区切る）</span>
+      <input class="field" bind:value={settings.calendar.words} />
+    </label>
+    <label class="flex flex-col gap-1">
+      <span class="text-sm font-bold">自動で読み込む間隔（時間、1〜24）</span>
+      <input class="field w-32" type="number" min="1" max="24" step="1" bind:value={settings.calendar.hours} />
+    </label>
+    <p class="text-sm text-m3-on-surface-variant">空にして保存すると、元に戻ります。</p>
+    <div class="flex flex-wrap gap-3">
+      <button class="btn btn-filled" disabled={reading}>保存して読み込む</button>
+      <button type="button" class="btn btn-tonal" disabled={reading} on:click={() => readCalendar(api.ReadCalendarNow)}>
+        今すぐ読み込む
+      </button>
+    </div>
   </form>
 
   <section class="card space-y-3">

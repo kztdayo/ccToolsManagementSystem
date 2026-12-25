@@ -84,7 +84,7 @@
   </button>
 </div>
 
-<p class="text-m3-on-surface-variant">赤は期限超過です（借りた翌日から3日。日曜・祝日・休館日は数えません）。</p>
+<p class="text-m3-on-surface-variant">赤は期限超過です（借りた翌日から3日。日曜と、「祝日・休館日」の画面で色が付いた日は数えません）。</p>
 
 {#if error}
   <p class="break-all rounded-lg bg-m3-error-container px-4 py-3 font-bold text-m3-on-error-container">{error}</p>

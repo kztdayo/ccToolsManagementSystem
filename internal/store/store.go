@@ -88,6 +88,8 @@ CREATE TABLE IF NOT EXISTS holidays (
 	name TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS holiday_months (month TEXT PRIMARY KEY);
+-- Days read from the university's calendar. Each reading replaces them all.
+CREATE TABLE IF NOT EXISTS calendar_days (date TEXT PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `
 

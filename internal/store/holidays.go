@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"maps"
 	"strings"
 	"time"
 
@@ -63,4 +64,58 @@ func (s *Store) SaveHolidayMonth(month string, days []Holiday) error {
 		_, err := tx.Exec(`INSERT OR IGNORE INTO holiday_months (month) VALUES (?)`, month)
 		return err
 	})
+}
+
+// CalendarDay is a day read from the university's calendar that does not count.
+type CalendarDay struct {
+	Date string `json:"date"` // 2006-01-02
+	Name string `json:"name"`
+}
+
+func (s *Store) calendarDays(where string, args ...any) ([]CalendarDay, error) {
+	return queryAll(s, func(r *sql.Rows) (d CalendarDay, err error) {
+		err = r.Scan(&d.Date, &d.Name)
+		return
+	}, `SELECT date, name FROM calendar_days `+where+` ORDER BY date`, args...)
+}
+
+// SetCalendarDays replaces what was last read from the calendar, and reports
+// whether that changed anything. Days marked on the screen are kept apart.
+func (s *Store) SetCalendarDays(days []CalendarDay) (bool, error) {
+	old, err := s.calendarDays(``)
+	if err != nil {
+		return false, err
+	}
+	had, next := map[string]string{}, map[string]string{}
+	for _, d := range old {
+		had[d.Date] = d.Name
+	}
+	for _, d := range days {
+		if _, err := time.Parse(due.DateKey, d.Date); err != nil {
+			return false, errors.New("日付が不正です: " + d.Date)
+		}
+		next[d.Date] = d.Name
+	}
+	if maps.Equal(had, next) {
+		return false, nil
+	}
+	return true, s.inTx(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`DELETE FROM calendar_days`); err != nil {
+			return err
+		}
+		for date, name := range next {
+			if _, err := tx.Exec(`INSERT INTO calendar_days (date, name) VALUES (?, ?)`, date, name); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// CalendarDays returns the days of a month ("2006-01") read from the calendar.
+func (s *Store) CalendarDays(month string) ([]CalendarDay, error) {
+	if _, err := time.Parse("2006-01", month); err != nil {
+		return nil, errors.New("年月の指定が不正です")
+	}
+	return s.calendarDays(`WHERE date LIKE ?`, month+"-%")
 }

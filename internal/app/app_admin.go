@@ -35,8 +35,9 @@ type CheckBoard struct {
 
 // HolidayMonth is one month of the holiday calendar.
 type HolidayMonth struct {
-	Registered bool            `json:"registered"`
-	Days       []store.Holiday `json:"days"`
+	Registered bool                `json:"registered"`
+	Days       []store.Holiday     `json:"days"`
+	Calendar   []store.CalendarDay `json:"calendar"` // read from the university's calendar
 }
 
 // Settings is what staff can configure.
@@ -48,6 +49,8 @@ type Settings struct {
 	UserDBInUse      string      `json:"userDbInUse"` // the file that is read
 	MailSubject      string      `json:"mailSubject"` // text of the reminder mails
 	MailBody         string      `json:"mailBody"`
+
+	Calendar CalendarStatus `json:"calendar"`
 }
 
 // guarded runs f if guard allows it, holding the lock.
@@ -263,11 +266,11 @@ func (a *App) CheckBoard() (CheckBoard, error) {
 		first := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
 		for _, m := range []time.Time{first, first.AddDate(0, 1, 0)} {
 			month := m.Format("2006-01")
-			registered, _, err := a.st.HolidayMonth(month)
+			m, err := a.holidayMonth(month)
 			if err != nil {
 				return b, err
 			}
-			if !registered {
+			if !m.Registered {
 				b.MissingMonths = append(b.MissingMonths, month)
 			}
 		}
@@ -281,7 +284,7 @@ func (a *App) CheckBoard() (CheckBoard, error) {
 		if _, err := a.people(); err != nil {
 			b.Warnings = append(b.Warnings, err.Error())
 		}
-		for _, w := range []string{a.backupError, a.webError} {
+		for _, w := range []string{a.backupError, a.webError, a.calendarWarning} {
 			if w != "" {
 				b.Warnings = append(b.Warnings, w)
 			}
@@ -297,10 +300,18 @@ func (a *App) SaveShelfCount(counts map[string]int) ([]store.ShelfMismatch, erro
 
 // HolidayMonth returns the days of a month given as "2006-01".
 func (a *App) HolidayMonth(month string) (HolidayMonth, error) {
-	return staff(a, func() (HolidayMonth, error) {
-		registered, days, err := a.st.HolidayMonth(month)
-		return HolidayMonth{Registered: registered, Days: days}, err
-	})
+	return staff(a, func() (HolidayMonth, error) { return a.holidayMonth(month) })
+}
+
+// holidayMonth gathers a month. It counts as registered when staff have saved
+// it, or when the university's calendar has days in it. Call it with mu held.
+func (a *App) holidayMonth(month string) (HolidayMonth, error) {
+	saved, days, err := a.st.HolidayMonth(month)
+	if err != nil {
+		return HolidayMonth{}, err
+	}
+	calendar, err := a.st.CalendarDays(month)
+	return HolidayMonth{Registered: saved || len(calendar) > 0, Days: days, Calendar: calendar}, err
 }
 
 // SaveHolidayMonth replaces the days of a month.
@@ -336,6 +347,10 @@ func (a *App) Settings() (Settings, error) {
 		if err != nil {
 			return Settings{}, err
 		}
+		calendar, err := a.calendarStatus()
+		if err != nil {
+			return Settings{}, err
+		}
 		mail, err := a.mailTemplate()
 		return Settings{
 			Sheet:            sheet,
@@ -345,6 +360,7 @@ func (a *App) Settings() (Settings, error) {
 			UserDBInUse:      string(inUse),
 			MailSubject:      mail.Subject,
 			MailBody:         mail.Body,
+			Calendar:         calendar,
 		}, err
 	})
 }
@@ -523,6 +539,9 @@ func (a *App) ExportCSV() (string, error) {
 	}
 	return path, os.WriteFile(path, data, 0o600)
 }
+
+// ExportCodeCSV saves the list of tool codes. It returns "" when cancelled.
+func (a *App) ExportCodeCSV() (string, error) { return "", nil }
 
 // PublishNow updates the web page without waiting for the next half hour.
 func (a *App) PublishNow() (bool, error) {

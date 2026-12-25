@@ -39,7 +39,7 @@ func (s *Store) offDays() (func(time.Time) bool, error) {
 	days, err := queryAll(s, func(r *sql.Rows) (d string, err error) {
 		err = r.Scan(&d)
 		return
-	}, `SELECT date FROM holidays`)
+	}, `SELECT date FROM holidays UNION SELECT date FROM calendar_days`)
 	if err != nil {
 		return nil, err
 	}
