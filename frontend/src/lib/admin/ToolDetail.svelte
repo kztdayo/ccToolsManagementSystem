@@ -11,7 +11,9 @@
 
   export let item
   export let tool
+  export let units = [] // every unit of this tool, this one included
   export let categories = []
+  export let covered = false // another window is on top and takes Escape
 
   const dispatch = createEventDispatcher()
 
@@ -24,6 +26,7 @@
   $: shelf = shelfOf(d.shelf)
   $: tag = TAGS.find((t) => t.id === d.tag)
   $: tiers = shelfOf(form.shelf)?.tiers ?? 0
+  $: held = units.filter((u) => u.openLoan) // not back, so not to be deleted
 
   const close = () => dispatch('close')
 
@@ -73,7 +76,7 @@
   }
 </script>
 
-<svelte:window on:keydown={(e) => e.key === 'Escape' && close()} />
+<svelte:window on:keydown={(e) => e.key === 'Escape' && !covered && close()} />
 
 <!-- !mt-0: the screen spaces its parts apart, which would push this overlay down. -->
 <div class="fixed inset-0 z-20 !mt-0 grid place-items-center bg-black/40 p-4" role="presentation" on:click|self={close}>
@@ -151,8 +154,21 @@
       {#if (item.status === 'repair' || item.status === 'lost') && !item.openLoan}
         <button class="btn btn-outlined" on:click={() => change('stock', '貸出可能に戻しますか？')}>在庫に戻す</button>
       {/if}
+      <button class="btn btn-danger" disabled={item.openLoan} on:click={() => dispatch('remove', [item])}>
+        {units.length > 1 ? 'この1個を削除' : '削除'}
+      </button>
+      {#if units.length > 1}
+        <button class="btn btn-danger" disabled={held.length > 0} on:click={() => dispatch('remove', units)}>
+          全{units.length}個を削除
+        </button>
+      {/if}
       {#if shelf}
         <button class="btn btn-tonal ml-auto" on:click={() => dispatch('map')}>地図で表示</button>
+      {/if}
+      {#if held.length}
+        <p class="w-full text-sm text-m3-on-surface-variant">
+          返却されていないものは削除できません。先に「手動で返却」してください。
+        </p>
       {/if}
     </div>
 

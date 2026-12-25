@@ -4,6 +4,7 @@
   import { errorText } from './notice'
 
   export let title
+  export let message = '' // what the password is asked for, shown above the box
   export let submit // async (pin) => void, throws when rejected
   export let confirm = false // ask twice when setting a new password
   export let cancellable = false
@@ -47,9 +48,13 @@
 
 <svelte:window on:keydown={(e) => cancellable && e.key === 'Escape' && dispatch('cancel')} />
 
-<div class="fixed inset-0 z-30 grid place-items-center bg-black/40 p-4">
+<!-- !mt-0: a screen that spaces its parts apart would push this overlay down. -->
+<div class="fixed inset-0 z-30 !mt-0 grid place-items-center bg-black/40 p-4">
   <div class="card w-full max-w-lg text-center" role="dialog" aria-modal="true">
     <h2 class="mb-4 text-lg font-bold">{confirm && first ? 'もう一度入力してください' : title}</h2>
+    {#if message}
+      <p class="mb-4 max-h-48 overflow-y-auto whitespace-pre-line text-left">{message}</p>
+    {/if}
     <input
       bind:this={input}
       bind:value

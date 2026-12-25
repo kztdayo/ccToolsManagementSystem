@@ -64,7 +64,7 @@ func (s *Store) RunDueCheck() (bool, error) {
 	slot := due.LatestCheckSlot(now)
 
 	var items, done int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM items`).Scan(&items); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM live_items`).Scan(&items); err != nil {
 		return false, err
 	}
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM checks WHERE kind = ? AND scheduled_at = ?`,

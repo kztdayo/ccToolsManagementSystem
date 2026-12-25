@@ -104,7 +104,8 @@ func (s *Store) Borrow(codes []string, userID int64, method string) error {
 		}
 		for _, code := range codes {
 			// The status condition also rejects a code listed twice.
-			res, err := tx.Exec(`UPDATE items SET status = ? WHERE jan = ? AND status = ?`, StatusLoaned, code, StatusStock)
+			res, err := tx.Exec(`UPDATE items SET status = ? WHERE status = ?
+				AND jan IN (SELECT jan FROM live_items WHERE jan = ?)`, StatusLoaned, StatusStock, code)
 			if err != nil {
 				return err
 			}
@@ -164,7 +165,7 @@ func (s *Store) UndoReturn(loanID int64, prevStatus string) error {
 		res, err := tx.Exec(`UPDATE loans SET returned_at = NULL
 			WHERE id = ? AND returned_at IS NOT NULL
 			AND id = (SELECT MAX(id) FROM loans l2 WHERE l2.jan = loans.jan)
-			AND (SELECT status FROM items WHERE items.jan = loans.jan) = ?`, loanID, StatusStock)
+			AND (SELECT status FROM live_items i WHERE i.jan = loans.jan) = ?`, loanID, StatusStock)
 		if err != nil {
 			return err
 		}

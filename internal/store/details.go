@@ -56,14 +56,18 @@ func (s *Store) SetToolDetails(toolID int64, d Details) error {
 	})
 }
 
+// A tool is done with when it has details, or when all its units were deleted
+// and it must not come back.
+const seedDone = `(EXISTS (SELECT 1 FROM tool_details d WHERE d.tool_id = t.id)
+	OR NOT EXISTS (SELECT 1 FROM live_items i WHERE i.tool_id = t.id))`
+
 // Unimported counts the seeds that ImportTools would still act on: the names
 // that are not registered, or are registered without details.
 func (s *Store) Unimported(seeds []Seed) (int, error) {
 	count := 0
 	for _, seed := range seeds {
 		var done int
-		err := s.db.QueryRow(`SELECT COUNT(*) FROM tools t JOIN tool_details d ON d.tool_id = t.id
-			WHERE t.name = ?`, seed.Name).Scan(&done)
+		err := s.db.QueryRow(`SELECT COUNT(*) FROM tools t WHERE t.name = ? AND `+seedDone, seed.Name).Scan(&done)
 		if err != nil {
 			return 0, err
 		}
@@ -82,11 +86,9 @@ func (s *Store) ImportTools(seeds []Seed) (int, error) {
 	err := s.inTx(func(tx *sql.Tx) error {
 		for _, seed := range seeds {
 			var id int64
-			var detailed bool
+			var done bool
 			find := func() error {
-				return tx.QueryRow(`SELECT t.id, d.tool_id IS NOT NULL
-					FROM tools t LEFT JOIN tool_details d ON d.tool_id = t.id
-					WHERE t.name = ?`, seed.Name).Scan(&id, &detailed)
+				return tx.QueryRow(`SELECT t.id, `+seedDone+` FROM tools t WHERE t.name = ?`, seed.Name).Scan(&id, &done)
 			}
 			err := find()
 			if errors.Is(err, sql.ErrNoRows) {
@@ -99,7 +101,7 @@ func (s *Store) ImportTools(seeds []Seed) (int, error) {
 			if err != nil {
 				return err
 			}
-			if detailed {
+			if done {
 				continue
 			}
 			if err := setDetails(tx, id, seed.Details); err != nil {

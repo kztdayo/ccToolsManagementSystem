@@ -8,6 +8,7 @@
   import { areaAt, areaOfShelf, filterItems, filterObjects, OBJECT_TYPES, shelfOf } from '../toolSearch'
   import FloorMap from './FloorMap.svelte'
   import ToolDetail from './ToolDetail.svelte'
+  import PinDialog from '../PinDialog.svelte'
 
   // The quick buttons above the list.
   const quick = [
@@ -27,6 +28,7 @@
   let selection = null // shelf or object marked on the map
   let chosen = '' // code of the unit last picked
   let open = '' // code of the unit whose window is open
+  let removing = null // { codes, what, message }: waiting for the password
   let map
   let searchBox
   let percent = 100 // size of the barcodes in the individual list
@@ -41,8 +43,11 @@
   $: filtering = Object.values(criteria).some(Boolean)
   $: totals = items.reduce((sum, i) => ({ ...sum, [stateOf(i)]: (sum[stateOf(i)] || 0) + 1 }), {})
   $: openItem = items.find((i) => i.jan === open)
-  $: printable = shown.filter((i) => i.hasCode).map((i) => i.jan)
-  $: allSelected = printable.length > 0 && printable.every((j) => selected.includes(j))
+  $: visible = shown.map((i) => i.jan)
+  $: allSelected = visible.length > 0 && visible.every((j) => selected.includes(j))
+  $: chosenUnits = items.filter((i) => selected.includes(i.jan))
+  // Only these can have a label.
+  $: labelled = selected.filter((jan) => items.some((i) => i.jan === jan && i.hasCode))
 
   onMount(() => {
     load()
@@ -54,17 +59,61 @@
     try {
       ;[items, tools, pending] = await Promise.all([api.Items(), api.Tools(), api.Floor1Pending()])
       locations = Object.fromEntries(tools.map((t) => [t.id, t.location]))
+      // A deleted unit must not stay chosen for printing.
+      selected = selected.filter((jan) => items.some((i) => i.jan === jan))
     } catch (e) {
       fail(e)
     }
   }
 
   function toggleAll() {
-    selected = allSelected ? [] : [...printable]
+    selected = allSelected ? [] : [...visible]
+  }
+
+  // Names with their counts, short enough for a window.
+  function summary(units) {
+    const counts = new Map()
+    for (const u of units) counts.set(u.name, (counts.get(u.name) || 0) + 1)
+    const names = [...counts].map(([name, n]) => (n > 1 ? `${name}×${n}` : name))
+    return names.length > 6 ? `${names.slice(0, 6).join('、')} ほか${names.length - 6}種類` : names.join('、')
+  }
+
+  // Deleting asks for the password; its window says what is about to go.
+  function askRemove(units) {
+    const out = units.filter((u) => u.openLoan)
+    if (out.length) {
+      fail(`返却されていないものがあるため削除できません（${summary(out)}）。選択から外すか、先に「手動で返却」してください`)
+      return
+    }
+    const what = units.length > 1 ? `${units.length}個` : `${units[0].name}（${units[0].jan}）`
+    const hidden = units.filter((u) => !visible.includes(u.jan)).length
+    removing = {
+      codes: units.map((u) => u.jan),
+      what,
+      message: [
+        units.length > 1 ? summary(units) : '',
+        hidden ? `※ このうち${hidden}個は、今の絞り込みでは表示されていません。` : '',
+        '工具リストと貸出の画面から消えます。\n過去の貸出の記録は残ります。\n削除した工具は画面から元に戻せません。',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    }
+  }
+
+  // A wrong password throws, and the window stays to say so.
+  async function remove(pin) {
+    const { codes, what } = removing
+    await api.DeleteUnits(codes, pin)
+    removing = null
+    open = ''
+    chosen = ''
+    selected = selected.filter((jan) => !codes.includes(jan))
+    notify(`${what}を削除しました`)
+    await load()
   }
 
   async function importFloor() {
-    const question = `kougu7.html の加工フロアの工具 ${pending}件を取り込みます。\nまだない工具は1個ずつ登録してJANコードを付け、同じ名前の工具には分類と棚を付けます。\n登録した工具は削除できません。取り込みますか？`
+    const question = `kougu7.html の加工フロアの工具 ${pending}件を取り込みます。\nまだない工具は1個ずつ登録してJANコードを付け、同じ名前の工具には分類と棚を付けます。\n取り込みますか？`
     if (!(await ask(question))) return
     try {
       const added = await api.ImportFloor1()
@@ -98,7 +147,7 @@
 
   async function savePDF() {
     try {
-      const path = await api.SaveLabels(selected)
+      const path = await api.SaveLabels(labelled)
       if (path) notify(`保存しました：${path}`)
     } catch (e) {
       fail(e)
@@ -108,7 +157,7 @@
   // Individual printing: the chosen tools as a list on A4, at the chosen size.
   async function saveList() {
     try {
-      const path = await api.SaveLabelList(selected, Math.round(percent))
+      const path = await api.SaveLabelList(labelled, Math.round(percent))
       if (path) notify(`保存しました：${path}`)
     } catch (e) {
       fail(e)
@@ -145,11 +194,17 @@
 {/if}
 
 <form class="card flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2" on:submit|preventDefault={saveList}>
-  <span class="font-bold">選んだ {selected.length}件のラベル</span>
-  <button type="button" class="btn btn-filled" disabled={!selected.length} on:click={() => printOut(api.LabelPages(selected))}>
-    印刷
+  <span class="font-bold">選んだ {selected.length}件</span>
+  <button type="button" class="btn btn-filled" disabled={!labelled.length} on:click={() => printOut(api.LabelPages(labelled))}>
+    ラベル印刷
   </button>
-  <button type="button" class="btn btn-tonal" disabled={!selected.length} on:click={savePDF}>PDFで保存</button>
+  <button type="button" class="btn btn-tonal" disabled={!labelled.length} on:click={savePDF}>PDFで保存</button>
+  <button type="button" class="btn btn-danger" disabled={!selected.length} on:click={() => askRemove(chosenUnits)}>
+    削除
+  </button>
+  {#if labelled.length < selected.length}
+    <span class="text-sm text-m3-on-surface-variant">コードなし{selected.length - labelled.length}件はラベルを作れません</span>
+  {/if}
   <div class="ml-auto flex flex-wrap items-center gap-2">
     <h3 class="font-bold">個別印刷（A4の一覧）</h3>
     <label class="flex items-center gap-2">
@@ -163,12 +218,12 @@
     <button
       type="button"
       class="btn btn-filled"
-      disabled={!selected.length}
-      on:click={() => printOut(api.LabelListPages(selected, Math.round(percent)))}
+      disabled={!labelled.length}
+      on:click={() => printOut(api.LabelListPages(labelled, Math.round(percent)))}
     >
       一覧を印刷
     </button>
-    <button class="btn btn-tonal" disabled={!selected.length}>一覧をPDF保存</button>
+    <button class="btn btn-tonal" disabled={!labelled.length}>一覧をPDF保存</button>
   </div>
 </form>
 
@@ -239,15 +294,7 @@
             ? 'border-m3-primary bg-m3-primary/5'
             : 'border-m3-outline-variant'} {stateOf(item) === 'overdue' ? 'border-l-4 border-l-m3-error' : ''}"
         >
-          <input
-            class="mt-1"
-            class:invisible={!item.hasCode}
-            type="checkbox"
-            bind:group={selected}
-            value={item.jan}
-            disabled={!item.hasCode}
-            aria-label="{item.name} {item.jan}"
-          />
+          <input class="mt-1" type="checkbox" bind:group={selected} value={item.jan} aria-label="{item.name} {item.jan}" />
           <button type="button" class="flex min-w-0 flex-1 gap-2 text-left" on:click={() => choose(item)}>
             {#if item.photo}
               <img class="h-12 w-12 flex-none rounded-lg object-cover" src={item.photo} alt="" loading="lazy" />
@@ -353,9 +400,12 @@
     <ToolDetail
       item={openItem}
       tool={toolById[openItem.toolId]}
+      units={items.filter((i) => i.toolId === openItem.toolId)}
       {categories}
+      covered={!!removing}
       on:close={() => (open = '')}
       on:changed={load}
+      on:remove={(e) => askRemove(e.detail)}
       on:map={() => {
         const { shelf } = toolById[openItem.toolId].details
         open = ''
@@ -363,6 +413,16 @@
       }}
     />
   {/key}
+{/if}
+
+{#if removing}
+  <PinDialog
+    title="{removing.what}を削除します。パスワードを入力してください"
+    message={removing.message}
+    submit={remove}
+    cancellable
+    on:cancel={() => (removing = null)}
+  />
 {/if}
 
 <style>

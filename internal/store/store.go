@@ -43,6 +43,14 @@ CREATE TABLE IF NOT EXISTS items (
 	status  TEXT NOT NULL CHECK (status IN ('stock','loaned','lost','repair')),
 	UNIQUE (tool_id, unit_no)
 );
+-- A deleted unit keeps its row, so that the history can name it and its code
+-- is not given out again. Everything that lists or lends units reads live_items.
+CREATE TABLE IF NOT EXISTS deleted_items (
+	jan        TEXT PRIMARY KEY REFERENCES items(jan),
+	deleted_at TEXT NOT NULL
+);
+CREATE VIEW IF NOT EXISTS live_items AS
+	SELECT * FROM items WHERE jan NOT IN (SELECT jan FROM deleted_items);
 CREATE TABLE IF NOT EXISTS users (
 	id         INTEGER PRIMARY KEY AUTOINCREMENT,
 	card_no    TEXT UNIQUE,

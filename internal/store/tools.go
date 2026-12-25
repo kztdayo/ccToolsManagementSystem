@@ -93,7 +93,16 @@ func addUnits(tx *sql.Tx, name string, count int, hasCode bool) ([]string, error
 	case err != nil:
 		return nil, err
 	case had != hasCode:
-		return nil, errors.New("同じ名前の工具が、コードの有無が違う形で登録されています。別の名前にしてください")
+		var units int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM live_items WHERE tool_id = ?`, id).Scan(&units); err != nil {
+			return nil, err
+		}
+		if units > 0 {
+			return nil, errors.New("同じ名前の工具が、コードの有無が違う形で登録されています。別の名前にしてください")
+		}
+		if _, err := tx.Exec(`UPDATE tools SET has_code = ? WHERE id = ?`, hasCode, id); err != nil {
+			return nil, err
+		}
 	}
 
 	var last int
@@ -121,7 +130,7 @@ func (s *Store) SetToolLocation(toolID int64, location string) error {
 	return err
 }
 
-// Tools lists every tool kind.
+// Tools lists every tool kind that has units.
 func (s *Store) Tools() ([]Tool, error) {
 	return queryAll(s, func(r *sql.Rows) (t Tool, err error) {
 		d := &t.Details
@@ -136,7 +145,7 @@ func (s *Store) Tools() ([]Tool, error) {
 			COALESCE(d.tag, ''), COALESCE(d.description, ''), COALESCE(d.aliases, ''),
 			COALESCE(d.note, '')
 		FROM tools t
-		LEFT JOIN items i ON i.tool_id = t.id
+		JOIN live_items i ON i.tool_id = t.id
 		LEFT JOIN tool_details d ON d.tool_id = t.id
 		GROUP BY t.id ORDER BY t.name`)
 }
@@ -163,7 +172,7 @@ func (s *Store) items(where string, args ...any) ([]Item, error) {
 		}
 		return it, nil
 	}, `SELECT i.jan, i.tool_id, t.name, t.location, t.has_code, i.status, l.borrowed_at
-		FROM items i
+		FROM live_items i
 		JOIN tools t ON t.id = i.tool_id
 		LEFT JOIN loans l ON l.jan = i.jan AND l.returned_at IS NULL
 		`+where+` ORDER BY i.jan`, args...)
@@ -209,12 +218,42 @@ func (s *Store) SetItemStatus(code, status string) error {
 		if open > 0 && status != StatusLost {
 			return errors.New("貸出中です。先に返却してください")
 		}
-		res, err := tx.Exec(`UPDATE items SET status = ? WHERE jan = ?`, status, code)
+		res, err := tx.Exec(`UPDATE items SET status = ? WHERE jan IN (SELECT jan FROM live_items WHERE jan = ?)`,
+			status, code)
 		if err != nil {
 			return err
 		}
 		if n, err := res.RowsAffected(); err != nil || n == 0 {
 			return errors.New("登録されていない工具コードです")
+		}
+		return nil
+	})
+}
+
+// DeleteUnits takes units off the lists, all of them or none. What was lent
+// stays in the history. A unit that has not come back cannot be deleted.
+func (s *Store) DeleteUnits(codes []string) error {
+	if len(codes) == 0 {
+		return errors.New("工具が選ばれていません")
+	}
+	now := stamp(s.Now())
+	return s.inTx(func(tx *sql.Tx) error {
+		for _, code := range codes {
+			var open int
+			if err := tx.QueryRow(`SELECT COUNT(*) FROM loans WHERE jan = ? AND returned_at IS NULL`, code).Scan(&open); err != nil {
+				return err
+			}
+			if open > 0 {
+				return errors.New("返却されていないため削除できません。先に「手動で返却」してください: " + code)
+			}
+			res, err := tx.Exec(`INSERT INTO deleted_items (jan, deleted_at)
+				SELECT jan, ? FROM live_items WHERE jan = ?`, now, code)
+			if err != nil {
+				return err
+			}
+			if n, err := res.RowsAffected(); err != nil || n == 0 {
+				return errors.New("登録されていない工具コードです: " + code)
+			}
 		}
 		return nil
 	})
@@ -253,6 +292,6 @@ func (s *Store) PublicStatus() ([]PublicTool, error) {
 		err = r.Scan(&p.Name, &p.Available, &p.Total)
 		return
 	}, `SELECT t.name, SUM(i.status = 'stock'), COUNT(*)
-		FROM items i JOIN tools t ON t.id = i.tool_id
+		FROM live_items i JOIN tools t ON t.id = i.tool_id
 		GROUP BY t.id ORDER BY t.name`)
 }

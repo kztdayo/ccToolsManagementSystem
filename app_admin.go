@@ -186,6 +186,17 @@ func (a *App) SetItemStatus(code, status string) error {
 	return a.staffDo(func() error { return a.st.SetItemStatus(code, status) })
 }
 
+// DeleteUnits takes units off the tool list. The password is asked for every
+// time; it does not open the admin screens.
+func (a *App) DeleteUnits(codes []string, pin string) error {
+	return a.staffDo(func() error {
+		if err := a.checkPIN(pin); err != nil {
+			return err
+		}
+		return a.st.DeleteUnits(codes)
+	})
+}
+
 // ManualReturn returns a unit for someone who did not scan it.
 func (a *App) ManualReturn(code string) error {
 	return a.staffDo(func() error {
