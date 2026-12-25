@@ -34,6 +34,7 @@
 
   async function add() {
     busy = true
+    added = null // or a failed try would still say the last one was added
     try {
       const add = hasCode ? api.AddTool : api.AddCodelessTool
       const codes = await add(name, count, photo)
