@@ -401,9 +401,10 @@
       aria-label="全ての工具リストを検索"
     />
     <table class="table mt-3">
-      <thead><tr><th>写真</th><th>工具名</th><th>個数</th><th>貸出状況</th></tr></thead>
+      <thead><tr><th>写真</th><th>工具名</th><th>個数</th><th>貸出区分</th><th>貸出状況</th></tr></thead>
       <tbody>
         {#each everyTool as tool (tool.id)}
+          {@const tag = TAGS.find((x) => x.id === tool.details.tag)}
           <tr>
             <td class="w-36">
               {#if pictures[tool.id]}
@@ -416,6 +417,15 @@
             </td>
             <td class="font-bold">{tool.name}</td>
             <td class="whitespace-nowrap">{tool.total}個</td>
+            <td class="whitespace-nowrap">
+              {#if tag}
+                <span class="pill">
+                  <span class="h-2 w-2 rounded-full" style="background:{tag.color}"></span>{tag.label.split('（')[0]}
+                </span>
+              {:else}
+                —
+              {/if}
+            </td>
             <td>
               <div class="flex flex-wrap gap-1">
                 {#each Object.entries(STATES) as [key, s]}
@@ -427,7 +437,7 @@
             </td>
           </tr>
         {:else}
-          <tr><td colspan="4">該当する工具がありません</td></tr>
+          <tr><td colspan="5">該当する工具がありません</td></tr>
         {/each}
       </tbody>
     </table>
