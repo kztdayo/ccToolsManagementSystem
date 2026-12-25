@@ -180,8 +180,8 @@ func TestARegisteredToolCanBeGivenAPicture(t *testing.T) {
 func TestAPictureIsNotSetWithoutGoodReason(t *testing.T) {
 	a := adminApp(t)
 	_, url := redPNG(t)
-	code := must(t)(a.AddTool("ペンチ", 1, ""))[0]
-	id := toolID(t, a, "ペンチ")
+	code := must(t)(a.AddTool("一覧にないペンチ", 1, ""))[0]
+	id := toolID(t, a, "一覧にないペンチ")
 
 	refused := func(what string, err error, want string) {
 		t.Helper()

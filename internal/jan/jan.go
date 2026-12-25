@@ -6,6 +6,7 @@ package jan
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -69,6 +70,16 @@ func IsToolCode(s string) bool {
 	}
 	check, err := CheckDigit(s[:12])
 	return err == nil && int(s[12]-'0') == check
+}
+
+// Split returns the numbers a tool code was built from.
+func Split(code string) (typeNo, unitNo int, ok bool) {
+	if !IsToolCode(code) {
+		return 0, 0, false
+	}
+	typeNo, _ = strconv.Atoi(code[2:8])
+	unitNo, _ = strconv.Atoi(code[8:12])
+	return typeNo, unitNo, typeNo > 0 && unitNo > 0
 }
 
 func allDigits(s string) bool {

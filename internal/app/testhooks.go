@@ -39,3 +39,6 @@ func BackupPathForTest(dir string, day time.Time) string { return backupPath(dir
 
 // CalendarWaitForTest is how long after a reading the next one is due.
 func CalendarWaitForTest(a *App, failed bool) time.Duration { return a.calendarWait(failed) }
+
+// SaveListForTest writes center_tools.json as starting the program does.
+func SaveListForTest(a *App) error { return a.saveList() }

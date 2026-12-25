@@ -101,6 +101,10 @@ func (a *App) startup(ctx context.Context) {
 		log.Print(a.startError)
 		return
 	}
+	// Lending works without the list; the screens say so at the next change.
+	if err := a.saveList(); err != nil {
+		log.Print(err)
+	}
 	a.pub = &web.Publisher{Dir: filepath.Join(dir, "web"), Fetch: a.st.PublicStatus, Now: time.Now}
 	a.startWeb()
 	a.stop = make(chan struct{})

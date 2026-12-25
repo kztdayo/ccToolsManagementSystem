@@ -50,7 +50,7 @@ func notice(tag, note string) string {
 type Seed struct {
 	Name     string  `json:"name"`
 	Location string  `json:"location"`
-	Count    int     `json:"count,omitempty"` // units there are; 0 means one
+	Count    int     `json:"count"` // units there are; 0 means one
 	Details  Details `json:"details"`
 }
 

@@ -74,7 +74,8 @@
         api.Items(),
         api.Tools(),
         api.Floor1Pending(),
-        api.CenterPending(),
+        // A list file that cannot be read must not hide the tools.
+        api.CenterPending().catch((e) => (fail(e), 0)),
       ])
       locations = Object.fromEntries(tools.map((t) => [t.id, t.location]))
       // A deleted unit must not stay chosen for printing.
@@ -131,7 +132,7 @@
   }
 
   async function importCenter() {
-    const question = `本番用の工具リスト（工具リスト.pdf）の ${centerPending}件を写真付きで取り込みます。\nまだない工具は登録してJANコードを付け、同じ名前の工具には分類と写真を付けます（今ある写真は変えません）。\n取り込みますか？`
+    const question = `center_tools.json の ${centerPending}件を写真付きで登録します。\nJANコードが記録されている工具は同じコードで、ほかの工具は新しいコードを付けて登録します。\n取り込みますか？`
     if (!(await ask(question))) return
     importing = true
     try {
@@ -193,7 +194,7 @@
 
 {#if centerPending}
   <div class="card flex flex-wrap items-center gap-3 py-3">
-    <p>本番用の工具リスト（工具リスト.pdf）のうち <strong>{centerPending}件</strong> がまだ取り込まれていません。</p>
+    <p>工具データ（center_tools.json）のうち <strong>{centerPending}件</strong> がまだ登録されていません。</p>
     <button class="btn btn-filled ml-auto" disabled={importing} on:click={importCenter}>
       {importing ? '取り込み中…' : '写真付きで取り込む'}
     </button>

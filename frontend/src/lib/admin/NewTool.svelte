@@ -11,6 +11,7 @@
   let name = ''
   let count = 1
   let chosenPlace = null // 置き場所 picked here; null shows the tool's own
+  let typedDescription = null // 用途説明 typed here; null shows the tool's own
   let photo = ''
   let fileInput
   let added = null // { name, codes, hasCode }
@@ -18,6 +19,7 @@
 
   $: existing = tools.find((t) => t.name === name.trim())
   $: place = chosenPlace ?? existing?.location ?? ''
+  $: description = typedDescription ?? existing?.details.description ?? ''
   // A tool without a code needs a picture, because it is borrowed by picking it.
   $: ready = name.trim() && count >= 1 && (hasCode || photo || (existing && !existing.hasCode))
   $: photoNote = existing ? '（選ぶと、この工具の写真をすべて差し替えます）' : hasCode ? '（任意）' : '（必須）'
@@ -39,14 +41,19 @@
   async function add() {
     busy = true
     added = null // or a failed try would still say the last one was added
+    // Left empty for a new tool, they must not wipe what the list says about it.
+    const newPlace = chosenPlace !== null && (chosenPlace || existing) ? chosenPlace : null
+    const typed = typedDescription?.trim()
+    const newDescription = typed !== undefined && (typed || existing) ? typed : null
     try {
       const add = hasCode ? api.AddTool : api.AddCodelessTool
       const codes = await add(name, count, photo)
       added = { name: name.trim(), codes, hasCode }
-      if (chosenPlace !== null) await keepPlace(added.name, chosenPlace)
+      await keep(added.name, newPlace, newDescription)
       name = ''
       count = 1
       chosenPlace = null
+      typedDescription = null
       photo = ''
       if (fileInput) fileInput.value = ''
       await load()
@@ -56,12 +63,19 @@
     busy = false
   }
 
-  // The tool is registered by now, so a failure here has to say so.
-  async function keepPlace(toolName, chosen) {
+  // The tool is registered by now, so a failure here has to say so. null leaves
+  // a value as it is.
+  async function keep(toolName, newPlace, newDescription) {
+    // Read again each time: saving the place changes the details too.
+    const registered = async () => (await api.Tools()).find((t) => t.name === toolName)
     try {
-      await savePlace((await api.Tools()).find((t) => t.name === toolName), chosen)
+      if (newPlace !== null) await savePlace(await registered(), newPlace)
+      if (newDescription !== null) {
+        const tool = await registered()
+        await api.SetToolDetails(tool.id, { ...tool.details, description: newDescription })
+      }
     } catch (e) {
-      notify(`工具は登録しましたが、置き場所を保存できませんでした: ${errorText(e)}`, 'error')
+      notify(`工具は登録しましたが、置き場所か用途説明を保存できませんでした: ${errorText(e)}`, 'error')
     }
   }
 </script>
@@ -96,9 +110,14 @@
   </div>
   {#if existing}
     <p class="text-m3-on-surface-variant">
-      「{existing.name}」は登録済みです（{existing.total}個）。個体番号の続きから追加します。置き場所を変えると、この工具の全部に反映します。
+      「{existing.name}」は登録済みです（{existing.total}個）。個体番号の続きから追加します。置き場所や用途説明を変えると、この工具の全部に反映します。
     </p>
   {/if}
+
+  <label class="flex flex-col gap-1">
+    <span class="font-bold">用途説明（任意）</span>
+    <textarea class="field py-2" rows="3" value={description} on:input={(e) => (typedDescription = e.target.value)}></textarea>
+  </label>
 
   <label class="flex flex-col gap-1">
     <span class="font-bold">写真{photoNote}</span>

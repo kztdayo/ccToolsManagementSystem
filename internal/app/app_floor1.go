@@ -38,11 +38,18 @@ func (a *App) ImportFloor1() (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		return a.st.ImportTools(seeds)
+		if err := a.reserveNumbers(); err != nil {
+			return 0, err
+		}
+		added, err := a.st.ImportTools(seeds)
+		if err != nil {
+			return 0, err
+		}
+		return added, a.saveList()
 	})
 }
 
 // SetToolDetails records a tool's category, shelf and the like.
 func (a *App) SetToolDetails(toolID int64, details store.Details) error {
-	return a.staffDo(func() error { return a.st.SetToolDetails(toolID, details) })
+	return a.changeTool(func() error { return a.st.SetToolDetails(toolID, details) })
 }

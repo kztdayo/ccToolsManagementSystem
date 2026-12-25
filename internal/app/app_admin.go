@@ -132,12 +132,18 @@ func (a *App) addTool(name string, count int, hasCode bool, picture string) ([]s
 	if !hasCode && data == nil && existing == nil {
 		return nil, errors.New("写真を選んでください")
 	}
+	if err := a.reserveNumbers(); err != nil {
+		return nil, err
+	}
 	codes, err := a.st.AddTool(name, count, hasCode)
 	if err != nil {
 		return nil, err
 	}
 	if err := a.photos().Give(data, codes, existing); err != nil {
 		return nil, fmt.Errorf("工具は登録しましたが、写真を保存できませんでした: %w", err)
+	}
+	if err := a.saveList(); err != nil {
+		return nil, err
 	}
 	return codes, nil
 }
@@ -152,7 +158,7 @@ func (a *App) photos() photo.Folder { return photoFolder(a.dataDir) }
 // SetToolPhoto puts a picture on every unit of a registered tool, replacing the
 // ones they have. picture is a PNG data URL made by the screen.
 func (a *App) SetToolPhoto(toolID int64, picture string) error {
-	return a.staffDo(func() error {
+	return a.changeTool(func() error {
 		if picture == "" {
 			return errors.New("写真を選んでください")
 		}
@@ -179,7 +185,7 @@ func (a *App) SetToolPhoto(toolID int64, picture string) error {
 
 // SetToolLocation records where a tool is kept.
 func (a *App) SetToolLocation(toolID int64, location string) error {
-	return a.staffDo(func() error { return a.st.SetToolLocation(toolID, location) })
+	return a.changeTool(func() error { return a.st.SetToolLocation(toolID, location) })
 }
 
 // SetItemStatus marks a unit lost, under repair or back in stock.
@@ -190,7 +196,7 @@ func (a *App) SetItemStatus(code, status string) error {
 // DeleteUnits takes units off the tool list. The password is asked for every
 // time; it does not open the admin screens.
 func (a *App) DeleteUnits(codes []string, pin string) error {
-	return a.staffDo(func() error {
+	return a.changeTool(func() error {
 		if err := a.checkPIN(pin); err != nil {
 			return err
 		}
