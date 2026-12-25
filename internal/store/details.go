@@ -56,13 +56,14 @@ func (s *Store) SetToolDetails(toolID int64, d Details) error {
 	})
 }
 
-// A tool is done with when it has details, or when all its units were deleted
-// and it must not come back.
-const seedDone = `(EXISTS (SELECT 1 FROM tool_details d WHERE d.tool_id = t.id)
+// A tool is done with when it has details besides the shelf it was put on, or
+// when all its units were deleted and it must not come back.
+const seedDone = `(EXISTS (SELECT 1 FROM tool_details d WHERE d.tool_id = t.id
+		AND d.code || d.reg_no || d.model || d.category || d.tag || d.description || d.aliases || d.note <> '')
 	OR NOT EXISTS (SELECT 1 FROM live_items i WHERE i.tool_id = t.id))`
 
 // Unimported counts the seeds that ImportTools would still act on: the names
-// that are not registered, or are registered without details.
+// that are not registered, or are registered without details of their own.
 func (s *Store) Unimported(seeds []Seed) (int, error) {
 	count := 0
 	for _, seed := range seeds {
@@ -79,8 +80,8 @@ func (s *Store) Unimported(seeds []Seed) (int, error) {
 }
 
 // ImportTools registers one unit of each seed whose name is not registered, and
-// fills in a tool of that name that has no details. What was already recorded
-// stays. It returns the number of tools it registered.
+// fills in a tool of that name that has no details of its own. What was already
+// recorded stays. It returns the number of tools it registered.
 func (s *Store) ImportTools(seeds []Seed) (int, error) {
 	added := 0
 	err := s.inTx(func(tx *sql.Tx) error {
@@ -104,7 +105,18 @@ func (s *Store) ImportTools(seeds []Seed) (int, error) {
 			if done {
 				continue
 			}
-			if err := setDetails(tx, id, seed.Details); err != nil {
+			details := seed.Details
+			var shelf string
+			var tier int
+			err = tx.QueryRow(`SELECT shelf, tier FROM tool_details WHERE tool_id = ?`, id).Scan(&shelf, &tier)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			// The shelf or the tier already chosen for it stays.
+			if shelf != "" && (shelf != details.Shelf || tier > 0) {
+				details.Shelf, details.Tier = shelf, tier
+			}
+			if err := setDetails(tx, id, details); err != nil {
 				return err
 			}
 			if _, err := tx.Exec(`UPDATE tools SET location = ? WHERE id = ? AND location = ''`,

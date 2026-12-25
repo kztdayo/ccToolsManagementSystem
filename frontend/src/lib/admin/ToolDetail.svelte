@@ -60,13 +60,16 @@
 
   async function saveDetails() {
     const details = { ...form, tier: Math.min(Number(form.tier) || 0, tiers) }
-    // The daily check counts by the place, so a place that was only the old
-    // shelf follows the tool to its new one.
-    const moves = shelfOf(details.shelf) && (!tool.location || tool.location === shelf?.name)
-    const place = shelfOf(details.shelf)?.name
+    // 置き場所 and the shelf are both names on the map, and the daily check counts
+    // by the place: a new shelf is a new place, and taking the tool off its
+    // shelf empties a place that was only that shelf.
+    let place = tool.location
+    if (details.shelf !== d.shelf || !place) {
+      place = shelfOf(details.shelf)?.name ?? (place === shelf?.name ? '' : place)
+    }
     try {
       await api.SetToolDetails(tool.id, details)
-      if (moves) await api.SetToolLocation(tool.id, place)
+      if (place !== tool.location) await api.SetToolLocation(tool.id, place)
       form = details
       notify(`${item.name} の分類と棚を保存しました`)
       dispatch('changed')

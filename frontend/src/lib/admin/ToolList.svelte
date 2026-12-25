@@ -7,6 +7,7 @@
   import { AREAS, OBJECTS, TAGS } from '../floor1'
   import { areaAt, areaOfShelf, filterItems, filterObjects, OBJECT_TYPES, shelfOf } from '../toolSearch'
   import FloorMap from './FloorMap.svelte'
+  import PlaceSelect, { savePlace } from './PlaceSelect.svelte'
   import ToolDetail from './ToolDetail.svelte'
   import PinDialog from '../PinDialog.svelte'
 
@@ -175,7 +176,7 @@
 
   async function saveLocation(tool) {
     try {
-      await api.SetToolLocation(tool.id, locations[tool.id])
+      await savePlace(tool, locations[tool.id])
       notify(`${tool.name} の置き場所を保存しました`)
       await load()
     } catch (e) {
@@ -386,7 +387,7 @@
         <li>
           <form class="flex items-center gap-3" on:submit|preventDefault={() => saveLocation(tool)}>
             <span class="w-56 font-bold">{tool.name}</span>
-            <input class="field" bind:value={locations[tool.id]} aria-label="{tool.name}の置き場所" />
+            <PlaceSelect bind:value={locations[tool.id]} current={tool.location} label="{tool.name}の置き場所" />
             <button class="btn btn-outlined">保存</button>
           </form>
         </li>

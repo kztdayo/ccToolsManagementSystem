@@ -127,3 +127,36 @@ func TestDetailsCanBeChanged(t *testing.T) {
 		t.Error("an unknown tool was accepted")
 	}
 }
+
+// A place picked on the screen is recorded as a location and, for a shelf, as
+// the shelf of the details.
+func TestImportingFillsInAToolThatOnlyHasAPlace(t *testing.T) {
+	for _, c := range []struct {
+		place, shelf, wantShelf string
+		tier, wantTier          int
+	}{
+		{place: saw.Location, shelf: "A-1", wantShelf: "A-1", wantTier: 1}, // the same shelf: take its tier
+		{place: "金工電動工具棚 B-1", shelf: "B-1", wantShelf: "B-1"},
+		{place: "金工電動工具棚 B-1", shelf: "B-1", tier: 3, wantShelf: "B-1", wantTier: 3},
+	} {
+		s, _ := newStore(t)
+		mustAdd(t, s, saw.Name, 1)
+		id := onlyTool(t, s).ID
+		if err := s.SetToolLocation(id, c.place); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SetToolDetails(id, Details{Shelf: c.shelf, Tier: c.tier}); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := s.Unimported([]Seed{saw}); err != nil || n != 1 {
+			t.Errorf("%s: unimported = %d, %v", c.place, n, err)
+		}
+		imported(t, s)
+
+		want := saw.Details
+		want.Shelf, want.Tier = c.wantShelf, c.wantTier
+		if got := onlyTool(t, s); got.Location != c.place || got.Details != want {
+			t.Errorf("%s: kept %q %+v", c.place, got.Location, got.Details)
+		}
+	}
+}
