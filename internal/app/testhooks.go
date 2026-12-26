@@ -42,3 +42,6 @@ func CalendarWaitForTest(a *App, failed bool) time.Duration { return a.calendarW
 
 // SaveListForTest writes center_tools.json as starting the program does.
 func SaveListForTest(a *App) error { return a.saveList() }
+
+func SetPhotoSourceForTest(a *App, dir string) { a.photoSource = dir }
+func SourcePhotosForTest() string              { return sourcePhotos() }

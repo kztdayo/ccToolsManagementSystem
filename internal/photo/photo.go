@@ -87,6 +87,19 @@ func (f Folder) Give(chosen []byte, added, existing []string) error {
 	return nil
 }
 
+// Remove takes away the pictures of the units that have one.
+func (f Folder) Remove(codes []string) error {
+	var failed []error
+	for _, code := range codes {
+		if path, ok := f.path(code); ok {
+			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				failed = append(failed, err)
+			}
+		}
+	}
+	return errors.Join(failed...)
+}
+
 // write replaces a picture in one step, so that no half file is ever shown.
 func (f Folder) write(code string, data []byte) error {
 	path, ok := f.path(code)

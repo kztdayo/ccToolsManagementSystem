@@ -142,7 +142,7 @@ func (a *App) addTool(name string, count int, hasCode bool, picture string) ([]s
 	if err := a.photos().Give(data, codes, existing); err != nil {
 		return nil, fmt.Errorf("工具は登録しましたが、写真を保存できませんでした: %w", err)
 	}
-	if err := a.saveList(); err != nil {
+	if err := a.savePictured(name, data); err != nil {
 		return nil, err
 	}
 	return codes, nil
@@ -158,7 +158,7 @@ func (a *App) photos() photo.Folder { return photoFolder(a.dataDir) }
 // SetToolPhoto puts a picture on every unit of a registered tool, replacing the
 // ones they have. picture is a PNG data URL made by the screen.
 func (a *App) SetToolPhoto(toolID int64, picture string) error {
-	return a.changeTool(func() error {
+	return a.staffDo(func() error {
 		if picture == "" {
 			return errors.New("写真を選んでください")
 		}
@@ -170,16 +170,20 @@ func (a *App) SetToolPhoto(toolID int64, picture string) error {
 		if err != nil {
 			return err
 		}
+		var name string
 		var codes []string
 		for _, it := range items {
 			if it.ToolID == toolID {
-				codes = append(codes, it.JAN)
+				name, codes = it.Name, append(codes, it.JAN)
 			}
 		}
 		if codes == nil {
 			return errors.New("登録されていない工具です")
 		}
-		return a.photos().Give(data, nil, codes)
+		if err := a.photos().Give(data, nil, codes); err != nil {
+			return err
+		}
+		return a.savePictured(name, data)
 	})
 }
 
@@ -193,14 +197,25 @@ func (a *App) SetItemStatus(code, status string) error {
 	return a.staffDo(func() error { return a.st.SetItemStatus(code, status) })
 }
 
-// DeleteUnits takes units off the tool list. The password is asked for every
-// time; it does not open the admin screens.
+// DeleteUnits takes units off the tool list, with their pictures; the backup
+// keeps its copies. The password is asked for every time; it does not open the
+// admin screens.
 func (a *App) DeleteUnits(codes []string, pin string) error {
-	return a.changeTool(func() error {
+	return a.staffDo(func() error {
 		if err := a.checkPIN(pin); err != nil {
 			return err
 		}
-		return a.st.DeleteUnits(codes)
+		if err := a.st.DeleteUnits(codes); err != nil {
+			return err
+		}
+		left := a.photos().Remove(codes)
+		if err := a.saveList(); err != nil {
+			return err
+		}
+		if left != nil {
+			return fmt.Errorf("工具は削除しましたが、写真を消せませんでした: %w", left)
+		}
+		return nil
 	})
 }
 

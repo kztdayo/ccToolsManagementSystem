@@ -58,6 +58,7 @@ type App struct {
 	openedWeb        bool
 	calendarWarning  string
 	calendarClient   *http.Client // nil means the usual one; tests have their own
+	photoSource      string       // center_photos of the source; "" where there is none
 }
 
 // State tells the screen what to show first.
@@ -101,6 +102,7 @@ func (a *App) startup(ctx context.Context) {
 		log.Print(a.startError)
 		return
 	}
+	a.photoSource = sourcePhotos()
 	// Lending works without the list; the screens say so at the next change.
 	if err := a.saveList(); err != nil {
 		log.Print(err)

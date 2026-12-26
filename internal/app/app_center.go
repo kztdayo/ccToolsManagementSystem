@@ -87,9 +87,19 @@ func (a *App) changeTool(f func() error) error {
 }
 
 // saveList writes every tool into center_tools.json. Call it with mu held.
-func (a *App) saveList() error {
-	if err := a.writeList(); err != nil {
+func (a *App) saveList() error { return a.saveNamed(nil) }
+
+// saveNamed is saveList with a new picture name for some of the tools.
+func (a *App) saveNamed(pictures map[string]string) error {
+	before, err := a.toolList()
+	if err == nil {
+		err = a.writeList(pictures)
+	}
+	if err != nil {
 		return fmt.Errorf("%s に書き出せませんでした（データベースには保存しています）: %w", listName, err)
+	}
+	if err := a.removeUnused(before); err != nil {
+		return fmt.Errorf("使わなくなった写真を center_photos から消せませんでした: %w", err)
 	}
 	return nil
 }
@@ -97,8 +107,9 @@ func (a *App) saveList() error {
 // writeList records the registered tools as they are now. A listed tool that has
 // just been registered first takes what the list says about it, so that its
 // lending class is not lost. A tool that was never registered stays as it is
-// listed; a deleted one is taken off.
-func (a *App) writeList() error {
+// listed; a deleted one is taken off. pictures names, by tool, the picture of
+// the list that the tool has just been given.
+func (a *App) writeList(pictures map[string]string) error {
 	list, err := a.toolList()
 	if err != nil {
 		return err
@@ -129,7 +140,7 @@ func (a *App) writeList() error {
 	out := []centerTool{}
 	for _, old := range list {
 		if t, ok := now[old.Name]; ok {
-			if builtIn(old.Photo) {
+			if a.listPicture(old.Photo) {
 				t.Photo = old.Photo // still of use where the photo folder is not
 			}
 			out = append(out, t)
@@ -143,6 +154,11 @@ func (a *App) writeList() error {
 	out = append(out, slices.SortedFunc(maps.Values(now), func(a, b centerTool) int {
 		return strings.Compare(a.Codes[0], b.Codes[0])
 	})...)
+	for i := range out {
+		if name := pictures[out[i].Name]; name != "" {
+			out[i].Photo = name
+		}
+	}
 
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -202,9 +218,12 @@ func builtIn(name string) bool {
 	return err == nil
 }
 
-// centerPicture is a built-in picture as the PNG that the photo folder keeps.
-func centerPicture(name string) ([]byte, error) {
+// centerPicture is a picture of the list as the PNG that the photo folder keeps.
+func (a *App) centerPicture(name string) ([]byte, error) {
 	file, err := centerPhotos.Open("center_photos/" + name)
+	if path, ok := a.sourcePhoto(name); ok && err != nil {
+		file, err = os.Open(path) // not built in yet
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -254,10 +273,10 @@ func (a *App) givePictures(tools []centerTool) error {
 		// A picture the tool already has stays and is shared with the rest.
 		var picture []byte
 		if len(with[t.Name]) == 0 {
-			if !builtIn(t.Photo) {
+			if !a.listPicture(t.Photo) {
 				continue
 			}
-			if picture, err = centerPicture(t.Photo); err != nil {
+			if picture, err = a.centerPicture(t.Photo); err != nil {
 				return err
 			}
 		}
